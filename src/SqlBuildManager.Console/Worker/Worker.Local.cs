@@ -225,6 +225,11 @@ namespace SqlBuildManager.Console
             };
         }
 
+        // NOTE: This is a System.ComponentModel.BackgroundWorker.ProgressChanged event handler,
+        // whose delegate signature (void(object, ProgressChangedEventArgs)) is fixed and
+        // synchronous by the legacy BackgroundWorker API. `await` cannot be used here without
+        // replacing BackgroundWorker with a Task/async-based mechanism, so blocking calls below
+        // (e.g. .GetAwaiter().GetResult()) are an architectural constraint, not an oversight.
         private static void Bg_ProgressChanged(object sender, ProgressChangedEventArgs e)
         {
 

@@ -123,7 +123,7 @@ namespace SqlBuildManager.Console.CloudStorage
             return $"DefaultEndpointsProtocol=https;AccountName={storageAccountName};AccountKey={storageAccountKey};EndpointSuffix=core.windows.net";
         }
 
-        internal static bool ConsolidateLogFiles(string storageAccountName, string storageAccountKey, string outputContainerName, List<string> workerFiles)
+        internal static async Task<bool> ConsolidateLogFiles(string storageAccountName, string storageAccountKey, string outputContainerName, List<string> workerFiles)
         {
             try
             {
@@ -133,11 +133,11 @@ namespace SqlBuildManager.Console.CloudStorage
             catch (Exception ex) when (CanUseRelayProxy(ex))
             {
                 log.LogWarning($"Direct Blob Storage access failed while consolidating '{outputContainerName}'. Retrying through the Relay proxy.");
-                CreateRelayProxyClient().ConsolidateLogsAsync(outputContainerName).GetAwaiter().GetResult();
+                await CreateRelayProxyClient().ConsolidateLogsAsync(outputContainerName).ConfigureAwait(false);
                 return true;
             }
         }
-        internal static bool ConsolidateLogFiles(BlobServiceClient storageSvcClient, string outputContainerName, List<string> workerFiles)
+        internal static async Task<bool> ConsolidateLogFiles(BlobServiceClient storageSvcClient, string outputContainerName, List<string> workerFiles)
         {
             try
             {
@@ -146,7 +146,7 @@ namespace SqlBuildManager.Console.CloudStorage
             catch (Exception ex) when (CanUseRelayProxy(ex))
             {
                 log.LogWarning($"Direct Blob Storage access failed while consolidating '{outputContainerName}'. Retrying through the Relay proxy.");
-                CreateRelayProxyClient().ConsolidateLogsAsync(outputContainerName).GetAwaiter().GetResult();
+                await CreateRelayProxyClient().ConsolidateLogsAsync(outputContainerName).ConfigureAwait(false);
                 return true;
             }
         }
@@ -365,7 +365,7 @@ namespace SqlBuildManager.Console.CloudStorage
 
             return (jobId, storageContainerName);
         }
-        internal static bool StorageContainerHasExistingFiles(string storageAccountName, string storageAccountKey, string containerName)
+        internal static async Task<bool> StorageContainerHasExistingFiles(string storageAccountName, string storageAccountKey, string containerName)
         {
             try
             {
@@ -375,7 +375,7 @@ namespace SqlBuildManager.Console.CloudStorage
             catch (Exception ex) when (CanUseRelayProxy(ex))
             {
                 log.LogWarning($"Direct Blob Storage access failed while checking container '{containerName}'. Retrying through the Relay proxy.");
-                return CreateRelayProxyClient().HasBlobsAsync(containerName).GetAwaiter().GetResult();
+                return await CreateRelayProxyClient().HasBlobsAsync(containerName).ConfigureAwait(false);
             }
         }
         internal static async Task<bool> DeleteStorageContainer(string storageAccountName, string storageAccountKey, string containerName)

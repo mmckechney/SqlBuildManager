@@ -670,6 +670,11 @@ namespace SqlBuildManager.Console.Events
 
         public void Dispose()
         {
+            // NOTE: Dispose() implements IDisposable, which is inherently synchronous by
+            // contract; this class does not implement IAsyncDisposable. The blocking
+            // .GetAwaiter().GetResult() calls below are therefore an architectural constraint
+            // of the disposal pattern rather than an oversight. Impact is minimal since Dispose()
+            // is invoked once per job execution, not per-database or in a hot loop.
             var hadEventClient = _eventClient != null || _eventConsumerClient != null || customConsumerGroupCreated;
             if (skippedEvents > 0)
             {
