@@ -86,23 +86,32 @@ namespace SqlBuildManager.Console.CloudStorage
         // Unique per-process instance ID to prevent blob path collisions when multiple
         // containers in the same ACI group share the same HOSTNAME.
         private static readonly string _instanceSuffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+
+        // PERF-005: Cache BlobServiceClients so that the HTTP pipeline, connection pool and cached
+        // AAD tokens are reused across calls. These clients are thread-safe by design and are meant
+        // to be long lived; re-creating one per call discards pooled connections and forces a fresh
+        // token acquisition. Keyed on the resolved endpoint (not just the account name) because the
+        // endpoint is derived from the SBM_BLOB_ENDPOINT environment variable, which tests flip at
+        // runtime to point at a local emulator.
+        private static readonly ConcurrentDictionary<string, BlobServiceClient> _serviceClientCache
+            = new ConcurrentDictionary<string, BlobServiceClient>(StringComparer.OrdinalIgnoreCase);
+
         internal static BlobServiceClient CreateStorageClient(string storageAccountName, string storageAccountKey)
         {
-            BlobServiceClient serviceClient = null!;
             var endpoint = GetStorageEndpoint(storageAccountName);
-            if (string.IsNullOrWhiteSpace(storageAccountKey))
+            bool useSharedKey = !string.IsNullOrWhiteSpace(storageAccountKey);
+            var cacheKey = $"{endpoint}|{(useSharedKey ? "key" : "aad")}";
+
+            return _serviceClientCache.GetOrAdd(cacheKey, _ =>
             {
-                serviceClient = new BlobServiceClient(new Uri(endpoint), Aad.AadHelper.TokenCredential);
-            }
-            else
-            {
+                if (!useSharedKey)
+                {
+                    return new BlobServiceClient(new Uri(endpoint), Aad.AadHelper.TokenCredential);
+                }
+
                 StorageSharedKeyCredential creds = new StorageSharedKeyCredential(storageAccountName, storageAccountKey);
-                serviceClient = new BlobServiceClient(new Uri(endpoint), creds);
-            }
-
-
-
-            return serviceClient;
+                return new BlobServiceClient(new Uri(endpoint), creds);
+            });
         }
         internal static StorageSharedKeyCredential GetStorageSharedKeyCredential(string storageAccountName, string storageAccountKey)
         {
@@ -370,7 +379,12 @@ namespace SqlBuildManager.Console.CloudStorage
             try
             {
                 var container = GetBlobContainerClient(storageAccountName, storageAccountKey, containerName);
-                return container.GetBlobs().Any();
+                // Async enumeration that short circuits on the first blob rather than materializing a page
+                await foreach (var _ in container.GetBlobsAsync().ConfigureAwait(false))
+                {
+                    return true;
+                }
+                return false;
             }
             catch (Exception ex) when (CanUseRelayProxy(ex))
             {

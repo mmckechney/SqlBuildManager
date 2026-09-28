@@ -133,5 +133,61 @@ namespace SqlBuildManager.Console.UnitTest
             Assert.IsFalse(StorageManager._containerClientCache.ContainsKey(key),
                 "A failed initialization must be evicted so a later call can retry.");
         }
+
+        // ── PERF-005: BlobServiceClient cache ─────────────────────────────────
+
+        // A syntactically valid base64 value; StorageSharedKeyCredential only needs it to
+        // construct the client, no network call is made here.
+        private const string FakeAccountKey = "dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGtleQ==";
+
+        [TestMethod]
+        public void StorageManager_CreateStorageClient_ReturnsCachedInstance()
+        {
+            // The BlobServiceClient owns the HTTP pipeline and cached tokens, so repeated calls
+            // for the same account must hand back the same long lived instance.
+            var first = StorageManager.CreateStorageClient("perf005account", FakeAccountKey);
+            var second = StorageManager.CreateStorageClient("perf005account", FakeAccountKey);
+
+            Assert.IsNotNull(first);
+            Assert.AreSame(first, second,
+                "CreateStorageClient must return a cached instance for the same storage account.");
+        }
+
+        [TestMethod]
+        public void StorageManager_CreateStorageClient_DifferentiatesAccounts()
+        {
+            var a = StorageManager.CreateStorageClient("perf005account-a", FakeAccountKey);
+            var b = StorageManager.CreateStorageClient("perf005account-b", FakeAccountKey);
+
+            Assert.AreNotSame(a, b,
+                "Different storage accounts must not share a cached BlobServiceClient.");
+        }
+
+        [TestMethod]
+        [DoNotParallelize]
+        public void StorageManager_CreateStorageClient_RespectsEndpointChange()
+        {
+            // The endpoint is derived from SBM_BLOB_ENDPOINT, which the local container tests flip
+            // at runtime to target an emulator. Caching on the account name alone would hand back a
+            // client still pointed at the previous endpoint, so the cache key includes the endpoint.
+            var previous = Environment.GetEnvironmentVariable("SBM_BLOB_ENDPOINT");
+            try
+            {
+                Environment.SetEnvironmentVariable("SBM_BLOB_ENDPOINT", "https://first.endpoint.example");
+                var first = StorageManager.CreateStorageClient("perf005endpoint", FakeAccountKey);
+
+                Environment.SetEnvironmentVariable("SBM_BLOB_ENDPOINT", "https://second.endpoint.example");
+                var second = StorageManager.CreateStorageClient("perf005endpoint", FakeAccountKey);
+
+                Assert.AreNotSame(first, second,
+                    "A changed blob endpoint must produce a new client rather than a stale cached one.");
+                Assert.AreEqual("first.endpoint.example", first.Uri.Host);
+                Assert.AreEqual("second.endpoint.example", second.Uri.Host);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("SBM_BLOB_ENDPOINT", previous);
+            }
+        }
     }
 }
