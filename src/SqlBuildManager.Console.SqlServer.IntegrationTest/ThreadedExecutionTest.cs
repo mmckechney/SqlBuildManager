@@ -86,6 +86,71 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest
             return lines;
         }
 
+        private const string QueuingMarker = "Queuing up thread";
+        private const string StartingMarker = "Starting up thread";
+
+        private static readonly Regex threadEventPattern = new Regex(
+            @"(?<db>[^\s:]+):\s*(?<evt>Queuing up thread|Starting up thread|Thread complete)\s*$",
+            RegexOptions.Compiled);
+
+        private static List<(int LineIndex, string Database, string Event)> ParseThreadEvents(string[] lines)
+        {
+            var events = new List<(int, string, string)>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var match = threadEventPattern.Match(lines[i]);
+                if (match.Success)
+                {
+                    events.Add((i, match.Groups["db"].Value, match.Groups["evt"].Value));
+                }
+            }
+            return events;
+        }
+
+        /// <summary>
+        /// Asserts that a run executed with the requested concurrency by verifying which databases
+        /// started first, rather than by asserting on absolute log line positions.
+        ///
+        /// Concurrency buckets run in parallel but all write to a single shared log, so the absolute
+        /// position of any given record is NOT deterministic - a fast bucket can emit "Thread complete"
+        /// while the remaining buckets are still being launched, which shifts every later line and makes
+        /// index-based assertions flaky. What IS deterministic is that a bucket only advances to its next
+        /// database after the current one finishes, so the first N distinct databases to start must be
+        /// exactly the N bucket leaders.
+        /// </summary>
+        private static void AssertConcurrentBucketLeaders(string[] lines, params string[] expectedLeaders)
+        {
+            var events = ParseThreadEvents(lines);
+            string diagnostics = $"Parsed {events.Count} thread lifecycle records.\n" +
+                $"Threaded log:\n{string.Join(Environment.NewLine, lines)}";
+
+            Assert.IsTrue(events.Count > 0,
+                $"No thread lifecycle records could be parsed from the threaded log.\n{diagnostics}");
+
+            foreach (string leader in expectedLeaders)
+            {
+                int queued = events.FindIndex(e => e.Database == leader && e.Event == QueuingMarker);
+                int started = events.FindIndex(e => e.Database == leader && e.Event == StartingMarker);
+
+                Assert.IsTrue(queued > -1, $"Expected a '{QueuingMarker}' record for '{leader}'.\n{diagnostics}");
+                Assert.IsTrue(started > -1, $"Expected a '{StartingMarker}' record for '{leader}'.\n{diagnostics}");
+                Assert.IsTrue(queued < started,
+                    $"Expected '{leader}' to be queued before it started.\n{diagnostics}");
+            }
+
+            var firstStarted = events
+                .Where(e => e.Event == StartingMarker)
+                .Select(e => e.Database)
+                .Distinct()
+                .Take(expectedLeaders.Length)
+                .ToList();
+
+            CollectionAssert.AreEquivalent(expectedLeaders, firstStarted,
+                $"Expected the first {expectedLeaders.Length} databases to start to be the concurrency bucket " +
+                $"leaders [{string.Join(", ", expectedLeaders)}], but found [{string.Join(", ", firstStarted)}]. " +
+                $"This indicates the run did not execute with the requested concurrency.\n{diagnostics}");
+        }
+
         #region ExecuteTest - Not Trial - Transactional
         [TestMethod()]
         public async Task ExecuteTest_ConcurrencyByNumber_1()
@@ -187,12 +252,8 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest
             {
 
                 string[] executionLogFile = ReadSuccessfulExecutionLog(actual, loggingPath, 6);
-                //Should not all sequential!
-                Assert.IsTrue(executionLogFile[2].IndexOf("SqlBuildTest: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[3].IndexOf("SqlBuildTest: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[4].IndexOf("SqlBuildTest10: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[5].IndexOf("SqlBuildTest10: Starting up thread") > -1);
+                //Should not be sequential - both concurrency buckets must start before either advances
+                AssertConcurrentBucketLeaders(executionLogFile, "SqlBuildTest", "SqlBuildTest10");
 
             }
             finally
@@ -243,19 +304,9 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest
             {
 
                 string[] executionLogFile = ReadSuccessfulExecutionLog(actual, loggingPath, 10);
-                //Should not all sequential!
-                Assert.IsTrue(executionLogFile[2].IndexOf("SqlBuildTest: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[3].IndexOf("SqlBuildTest: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[4].IndexOf("SqlBuildTest6: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[5].IndexOf("SqlBuildTest6: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[6].IndexOf("SqlBuildTest12: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[7].IndexOf("SqlBuildTest12: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[8].IndexOf("SqlBuildTest18: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[9].IndexOf("SqlBuildTest18: Starting up thread") > -1);
-
+                //Should not be sequential - all 4 concurrency buckets must start before any bucket advances
+                AssertConcurrentBucketLeaders(executionLogFile,
+                    "SqlBuildTest", "SqlBuildTest6", "SqlBuildTest12", "SqlBuildTest18");
             }
             finally
             {
@@ -380,12 +431,8 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest
                 Assert.AreEqual(expected, actual, $"Execution results are {actual}, not the expected {expected}");
                 SqlBuildManager.Logging.Configure.CloseAndFlushAllLoggers();
                 string[] executionLogFile = ReadLines(Path.Combine(loggingPath, "SqlBuildManager.ThreadedExecution.log")).ToArray();
-                //Should not all sequential!
-                Assert.IsTrue(executionLogFile[2].IndexOf("SqlBuildTest: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[3].IndexOf("SqlBuildTest: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[4].IndexOf("SqlBuildTest4: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[5].IndexOf("SqlBuildTest4: Starting up thread") > -1);
+                //Should not be sequential - both concurrency buckets must start before either advances
+                AssertConcurrentBucketLeaders(executionLogFile, "SqlBuildTest", "SqlBuildTest4");
 
             }
             finally
