@@ -47,8 +47,8 @@ namespace SqlBuildManager.Console.Events
         private readonly object eventStateLock = new();
         private bool customConsumerGroupCreated = false;
         private bool consumerGroupInitialized = false;
-        private List<string> committedDbs = new();
-        private List<string> errorDbs = new();
+        private HashSet<string> committedDbs = new();
+        private HashSet<string> errorDbs = new();
  
         
 
@@ -313,9 +313,8 @@ namespace SqlBuildManager.Console.Events
                                 dbName = $"{msg.Properties.LogMsg.ServerName.ToLower().Trim()}:{msg.Properties.LogMsg.DatabaseName.ToLower().Trim()}";
                                 lock (eventStateLock)
                                 {
-                                    if (!committedDbs.Contains(dbName))
+                                    if (committedDbs.Add(dbName))
                                     {
-                                        committedDbs.Add(dbName);
                                         IncrementDatabaseCommitMessages();
                                     }
                                 }
@@ -325,9 +324,8 @@ namespace SqlBuildManager.Console.Events
                                 dbName = $"{msg.Properties.LogMsg.ServerName.ToLower().Trim()}:{msg.Properties.LogMsg.DatabaseName.ToLower().Trim()}";
                                 lock (eventStateLock)
                                 {
-                                    if (!errorDbs.Contains(dbName))
+                                    if (errorDbs.Add(dbName))
                                     {
-                                        errorDbs.Add(dbName);
                                         IncrementDatabaseErrorsMessages();
                                     }
                                 }
