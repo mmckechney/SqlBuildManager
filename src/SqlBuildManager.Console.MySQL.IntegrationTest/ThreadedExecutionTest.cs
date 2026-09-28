@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace SqlBuildManager.Console.MySQL.IntegrationTest
@@ -46,6 +47,108 @@ namespace SqlBuildManager.Console.MySQL.IntegrationTest
             while ((line = sr.ReadLine()) != null)
             {
                 yield return line;
+            }
+        }
+
+        private const string QueuingMarker = "Queuing up thread";
+        private const string StartingMarker = "Starting up thread";
+        private const string CompleteMarker = "Thread complete";
+
+        private static readonly Regex threadEventPattern = new Regex(
+            @"(?<db>[^\s:]+):\s*(?<evt>Queuing up thread|Starting up thread|Thread complete)\s*$",
+            RegexOptions.Compiled);
+
+        /// <summary>
+        /// Pulls the thread lifecycle records out of the threaded execution log. Matching on the record
+        /// content rather than on absolute line numbers keeps these assertions stable when the log
+        /// preamble changes or when parallel buckets interleave their output.
+        /// </summary>
+        private static List<(int LineIndex, string Database, string Event)> ParseThreadEvents(string[] lines)
+        {
+            var events = new List<(int, string, string)>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var match = threadEventPattern.Match(lines[i]);
+                if (match.Success)
+                {
+                    events.Add((i, match.Groups["db"].Value, match.Groups["evt"].Value));
+                }
+            }
+            return events;
+        }
+
+        private static string BuildDiagnostics(string[] lines, List<(int LineIndex, string Database, string Event)> events)
+        {
+            return $"Parsed {events.Count} thread lifecycle records.\n" +
+                $"Threaded log:\n{string.Join(Environment.NewLine, lines)}";
+        }
+
+        /// <summary>
+        /// Asserts that a run executed with the requested concurrency by verifying which databases started
+        /// first, rather than by asserting on absolute log line positions.
+        ///
+        /// Concurrency buckets run in parallel but all write to a single shared log, so the absolute position
+        /// of any given record is NOT deterministic - a fast bucket can emit "Thread complete" while the
+        /// remaining buckets are still being launched, which shifts every later line and makes index-based
+        /// assertions flaky. What IS deterministic is that a bucket only advances to its next database after
+        /// the current one finishes, so the first distinct databases to start must be the bucket leaders.
+        /// </summary>
+        private static void AssertConcurrentBucketLeaders(string[] lines, params string[] expectedLeaders)
+        {
+            var events = ParseThreadEvents(lines);
+            string diagnostics = BuildDiagnostics(lines, events);
+
+            Assert.IsTrue(events.Count > 0,
+                $"No thread lifecycle records could be parsed from the threaded log.\n{diagnostics}");
+
+            foreach (string leader in expectedLeaders)
+            {
+                int queued = events.FindIndex(e => e.Database == leader && e.Event == QueuingMarker);
+                int started = events.FindIndex(e => e.Database == leader && e.Event == StartingMarker);
+
+                Assert.IsTrue(queued > -1, $"Expected a '{QueuingMarker}' record for '{leader}'.\n{diagnostics}");
+                Assert.IsTrue(started > -1, $"Expected a '{StartingMarker}' record for '{leader}'.\n{diagnostics}");
+                Assert.IsTrue(queued < started,
+                    $"Expected '{leader}' to be queued before it started.\n{diagnostics}");
+            }
+
+            var firstStarted = events
+                .Where(e => e.Event == StartingMarker)
+                .Select(e => e.Database)
+                .Distinct()
+                .Take(expectedLeaders.Length)
+                .ToList();
+
+            CollectionAssert.AreEquivalent(expectedLeaders, firstStarted,
+                $"Expected the first {expectedLeaders.Length} distinct databases to start to be the concurrency " +
+                $"bucket leaders [{string.Join(", ", expectedLeaders)}], but found [{string.Join(", ", firstStarted)}]. " +
+                $"This indicates the run did not execute with the requested concurrency.\n{diagnostics}");
+        }
+
+        /// <summary>
+        /// Asserts that a run executed serially: every database is queued, started and completed before the
+        /// next one is queued. A single concurrency bucket produces a fully deterministic ordering, so this
+        /// checks the complete event stream instead of a couple of hard coded line numbers.
+        /// </summary>
+        private static void AssertSequentialExecution(string[] lines, params string[] expectedOrder)
+        {
+            var events = ParseThreadEvents(lines);
+            string diagnostics = BuildDiagnostics(lines, events);
+
+            Assert.AreEqual(expectedOrder.Length * 3, events.Count,
+                $"Expected {expectedOrder.Length} databases to each produce a queue/start/complete record.\n{diagnostics}");
+
+            string[] expectedEvents = new[] { QueuingMarker, StartingMarker, CompleteMarker };
+            for (int i = 0; i < expectedOrder.Length; i++)
+            {
+                for (int e = 0; e < expectedEvents.Length; e++)
+                {
+                    var actual = events[(i * 3) + e];
+                    Assert.AreEqual(expectedOrder[i], actual.Database,
+                        $"Expected record {(i * 3) + e} to belong to '{expectedOrder[i]}'. Execution was not sequential.\n{diagnostics}");
+                    Assert.AreEqual(expectedEvents[e], actual.Event,
+                        $"Expected record {(i * 3) + e} for '{expectedOrder[i]}' to be '{expectedEvents[e]}'. Execution was not sequential.\n{diagnostics}");
+                }
             }
         }
 
@@ -90,14 +193,9 @@ namespace SqlBuildManager.Console.MySQL.IntegrationTest
                 SqlBuildManager.Logging.Configure.CloseAndFlushAllLoggers();
                 string[] executionLogFile = ReadLines(Path.Combine(loggingPath, "SqlBuildManager.ThreadedExecution.log")).ToArray();
 
-                // With concurrency=1, should be sequential
-                Assert.IsTrue(executionLogFile[2].IndexOf("sbm_mysql_test: Queuing up thread") > -1, $"Expected sbm_mysql_test queue at line 2, got: {executionLogFile[2]}");
-                Assert.IsTrue(executionLogFile[3].IndexOf("sbm_mysql_test: Starting up thread") > -1, $"Expected sbm_mysql_test start at line 3, got: {executionLogFile[3]}");
-                Assert.IsTrue(executionLogFile[4].IndexOf("sbm_mysql_test: Thread complete") > -1, $"Expected sbm_mysql_test complete at line 4, got: {executionLogFile[4]}");
-
-                Assert.IsTrue(executionLogFile[5].IndexOf("sbm_mysql_test1: Queuing up thread") > -1, $"Expected sbm_mysql_test1 queue at line 5, got: {executionLogFile[5]}");
-                Assert.IsTrue(executionLogFile[6].IndexOf("sbm_mysql_test1: Starting up thread") > -1, $"Expected sbm_mysql_test1 start at line 6, got: {executionLogFile[6]}");
-                Assert.IsTrue(executionLogFile[7].IndexOf("sbm_mysql_test1: Thread complete") > -1, $"Expected sbm_mysql_test1 complete at line 7, got: {executionLogFile[7]}");
+                // With concurrency=1 there is a single bucket, so execution must be strictly sequential
+                AssertSequentialExecution(executionLogFile,
+                    "sbm_mysql_test", "sbm_mysql_test1", "sbm_mysql_test2", "sbm_mysql_test3");
             }
             finally
             {
@@ -151,11 +249,8 @@ namespace SqlBuildManager.Console.MySQL.IntegrationTest
                 SqlBuildManager.Logging.Configure.CloseAndFlushAllLoggers();
                 string[] executionLogFile = ReadLines(Path.Combine(loggingPath, "SqlBuildManager.ThreadedExecution.log")).ToArray();
 
-                // With concurrency=2, first two should start before first completes
-                Assert.IsTrue(executionLogFile[2].IndexOf("sbm_mysql_test: Queuing up thread") > -1, $"Expected first queue at line 2, got: {executionLogFile[2]}");
-                Assert.IsTrue(executionLogFile[3].IndexOf("sbm_mysql_test: Starting up thread") > -1, $"Expected first start at line 3, got: {executionLogFile[3]}");
-                // Second DB should queue before first completes (parallel)
-                Assert.IsTrue(executionLogFile[4].IndexOf("Queuing up thread") > -1, $"Expected second queue at line 4, got: {executionLogFile[4]}");
+                // 4 targets split into 2 buckets of 2, so the first two databases to start are the bucket leaders
+                AssertConcurrentBucketLeaders(executionLogFile, "sbm_mysql_test", "sbm_mysql_test2");
             }
             finally
             {
@@ -209,10 +304,10 @@ namespace SqlBuildManager.Console.MySQL.IntegrationTest
                 SqlBuildManager.Logging.Configure.CloseAndFlushAllLoggers();
                 string[] executionLogFile = ReadLines(Path.Combine(loggingPath, "SqlBuildManager.ThreadedExecution.log")).ToArray();
 
-                // With concurrency=4 and 8 targets, multiple should queue quickly
-                Assert.IsTrue(executionLogFile[2].IndexOf("Queuing up thread") > -1, $"Expected queue at line 2, got: {executionLogFile[2]}");
-                Assert.IsTrue(executionLogFile[3].IndexOf("Starting up thread") > -1, $"Expected start at line 3, got: {executionLogFile[3]}");
-                Assert.IsTrue(executionLogFile[4].IndexOf("Queuing up thread") > -1, $"Expected queue at line 4, got: {executionLogFile[4]}");
+                // 8 targets split into 4 buckets of 2. The 8 target config repeats the same 4 database names,
+                // so the 4 bucket leaders collapse to 2 distinct names. Sequential execution would instead
+                // start sbm_mysql_test followed by sbm_mysql_test1, so this still detects lost concurrency.
+                AssertConcurrentBucketLeaders(executionLogFile, "sbm_mysql_test", "sbm_mysql_test2");
             }
             finally
             {
@@ -267,10 +362,9 @@ namespace SqlBuildManager.Console.MySQL.IntegrationTest
                 SqlBuildManager.Logging.Configure.CloseAndFlushAllLoggers();
                 string[] executionLogFile = ReadLines(Path.Combine(loggingPath, "SqlBuildManager.ThreadedExecution.log")).ToArray();
 
-                // Server-based concurrency with 1 server: should be sequential
-                Assert.IsTrue(executionLogFile[2].IndexOf("sbm_mysql_test: Queuing up thread") > -1, $"Expected first queue at line 2, got: {executionLogFile[2]}");
-                Assert.IsTrue(executionLogFile[3].IndexOf("sbm_mysql_test: Starting up thread") > -1, $"Expected first start at line 3, got: {executionLogFile[3]}");
-                Assert.IsTrue(executionLogFile[4].IndexOf("sbm_mysql_test: Thread complete") > -1, $"Expected first complete at line 4, got: {executionLogFile[4]}");
+                // All 4 targets share one server, so server based concurrency yields a single sequential bucket
+                AssertSequentialExecution(executionLogFile,
+                    "sbm_mysql_test", "sbm_mysql_test1", "sbm_mysql_test2", "sbm_mysql_test3");
             }
             finally
             {
@@ -326,10 +420,8 @@ namespace SqlBuildManager.Console.MySQL.IntegrationTest
                 SqlBuildManager.Logging.Configure.CloseAndFlushAllLoggers();
                 string[] executionLogFile = ReadLines(Path.Combine(loggingPath, "SqlBuildManager.ThreadedExecution.log")).ToArray();
 
-                // MaxPerServer=2 with single server: first two queue then start
-                Assert.IsTrue(executionLogFile[2].IndexOf("sbm_mysql_test: Queuing up thread") > -1, $"Expected first queue at line 2, got: {executionLogFile[2]}");
-                Assert.IsTrue(executionLogFile[3].IndexOf("sbm_mysql_test: Starting up thread") > -1, $"Expected first start at line 3, got: {executionLogFile[3]}");
-                Assert.IsTrue(executionLogFile[4].IndexOf("Queuing up thread") > -1, $"Expected second queue at line 4, got: {executionLogFile[4]}");
+                // The single server bucket is split into 2 sub buckets of 2, so 2 databases lead
+                AssertConcurrentBucketLeaders(executionLogFile, "sbm_mysql_test", "sbm_mysql_test2");
             }
             finally
             {
