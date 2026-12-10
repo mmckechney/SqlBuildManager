@@ -239,6 +239,23 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         }
 
         [TestMethod]
+        public void BatchAndSaveScripts_PortableFileNames_AreSafeAcrossPlatforms()
+        {
+            Directory.CreateDirectory(directory);
+            string script = "/* Deployment script for empty-target\r\n\r\nThis code.sql. */\r\nGO\r\nCREATE TABLE [dbo].[Example] ([Id] int NOT NULL);";
+
+            var files = DacPacHelper.BatchAndSaveScripts(script, directory);
+
+            Assert.IsTrue(files.Count > 0);
+            foreach (string file in files)
+            {
+                string name = Path.GetFileName(file);
+                Assert.IsFalse(name.Any(c => c < 32 || "<>:\"|?*\\/".Contains(c)), name);
+                SqlBuildManager.SqlBuild.Utilities.PackagePath.NormalizeRelativePath(name);
+            }
+        }
+
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public async Task Package_Failure_WritesNothingAndLeavesExistingFilesUntouched(bool batchScripts)

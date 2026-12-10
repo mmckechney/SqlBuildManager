@@ -234,9 +234,8 @@ namespace SqlBuildManager.SqlBuild
         {
             string tmp;
             string fileName;
-            Regex regNewLine = new Regex("\r\n", RegexOptions.Compiled);
             Regex regDupeSpaces = new Regex(" {2,}", RegexOptions.Compiled);
-            var invalidChars = Path.GetInvalidFileNameChars();
+            var invalidChars = new HashSet<char>("<>:\"|?*\\/".ToCharArray());
             int counter = 0;
 
 
@@ -252,8 +251,14 @@ namespace SqlBuildManager.SqlBuild
                 counter++;
 
                 //Clean up to make a "nicer" file name
-                tmp = regNewLine.Replace(script, " ", 1);
-                tmp = new string(tmp.Where(x => !invalidChars.Contains(x)).ToArray()).Replace(";", "").Replace("SET XACT_ABORT ON", "").Trim();
+                tmp = new string(script
+                    .Replace('\r', ' ')
+                    .Replace('\n', ' ')
+                    .Where(x => x >= 32 && !invalidChars.Contains(x))
+                    .ToArray())
+                    .Replace(";", "")
+                    .Replace("SET XACT_ABORT ON", "")
+                    .Trim();
                 tmp = counter.ToString().PadLeft(4, '0') + "_" + ((tmp.Length > 50) ? tmp.Substring(0, 50) : tmp);
                 if (tmp.IndexOf('(') > -1)
                 {
