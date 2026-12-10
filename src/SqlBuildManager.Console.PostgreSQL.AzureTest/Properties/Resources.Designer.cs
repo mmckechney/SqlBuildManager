@@ -59,5 +59,33 @@ namespace SqlBuildManager.Console.PostgreSQL.AzureTest.Properties {
                 resourceCulture = value;
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] PG_SimpleSelect {
+            get {
+                return ((byte[])(ResourceManager.GetObject("PG_SimpleSelect", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] PG_SimpleSelect_DoubleClient {
+            get {
+                return ((byte[])(ResourceManager.GetObject("PG_SimpleSelect_DoubleClient", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type string.
+        /// </summary>
+        internal static string pg_selectquery {
+            get {
+                return ResourceManager.GetString("pg_selectquery", resourceCulture);
+            }
+        }
+        
     }
 }

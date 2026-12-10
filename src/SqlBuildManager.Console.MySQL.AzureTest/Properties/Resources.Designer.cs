@@ -59,5 +59,33 @@ namespace SqlBuildManager.Console.MySQL.AzureTest.Properties {
                 resourceCulture = value;
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] MySQL_SimpleSelect {
+            get {
+                return ((byte[])(ResourceManager.GetObject("MySQL_SimpleSelect", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] MySQL_SimpleSelect_DoubleClient {
+            get {
+                return ((byte[])(ResourceManager.GetObject("MySQL_SimpleSelect_DoubleClient", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type string.
+        /// </summary>
+        internal static string mysql_selectquery {
+            get {
+                return ResourceManager.GetString("mysql_selectquery", resourceCulture);
+            }
+        }
+        
     }
 }

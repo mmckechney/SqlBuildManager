@@ -59,5 +59,177 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest.Properties {
                 resourceCulture = value;
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig_10 {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig-10", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig_20 {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig-20", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig_50 {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig-50", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig_100 {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig-100", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig_doubledb {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig_doubledb", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] InsertForThreadedTest {
+            get {
+                return ((byte[])(ResourceManager.GetObject("InsertForThreadedTest", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] InsertForThreadedTest_ForceTimeout {
+            get {
+                return ((byte[])(ResourceManager.GetObject("InsertForThreadedTest_ForceTimeout", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] NoTrans_MultiDb {
+            get {
+                return ((byte[])(ResourceManager.GetObject("NoTrans_MultiDb", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] NoTrans_MultiDb1 {
+            get {
+                return ((byte[])(ResourceManager.GetObject("NoTrans_MultiDb1", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type string.
+        /// </summary>
+        public static string override_sql {
+            get {
+                return ResourceManager.GetString("override_sql", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] SimpleSelect {
+            get {
+                return ((byte[])(ResourceManager.GetObject("SimpleSelect", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] SimpleSelect_client {
+            get {
+                return ((byte[])(ResourceManager.GetObject("SimpleSelect_client", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] SimpleSelect_DoubleClient {
+            get {
+                return ((byte[])(ResourceManager.GetObject("SimpleSelect_DoubleClient", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] SimpleSelect_WithCodeReview {
+            get {
+                return ((byte[])(ResourceManager.GetObject("SimpleSelect_WithCodeReview", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type string.
+        /// </summary>
+        public static string sql_waitfor_createtimeout {
+            get {
+                return ResourceManager.GetString("sql_waitfor_createtimeout", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] SyntaxError {
+            get {
+                return ((byte[])(ResourceManager.GetObject("SyntaxError", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type string.
+        /// </summary>
+        public static string TableLockingScript {
+            get {
+                return ResourceManager.GetString("TableLockingScript", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] ThreadedTest_OnePassOneFail {
+            get {
+                return ((byte[])(ResourceManager.GetObject("ThreadedTest_OnePassOneFail", resourceCulture)));
+            }
+        }
+        
     }
 }

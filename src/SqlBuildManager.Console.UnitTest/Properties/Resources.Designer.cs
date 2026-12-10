@@ -19,7 +19,7 @@ namespace SqlBuildManager.Console.UnitTest.Properties {
     // class via a tool like ResGen or Visual Studio.
     // To add or remove a member, edit your .ResX file then rerun ResGen
     // with the /str option, or rebuild your VS project.
-    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "17.0.0.0")]
+    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "18.0.0.0")]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class Resources {
@@ -59,5 +59,159 @@ namespace SqlBuildManager.Console.UnitTest.Properties {
                 resourceCulture = value;
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] NoTrans_MultiDb_multidb {
+            get {
+                return ((byte[])(ResourceManager.GetObject("NoTrans_MultiDb_multidb", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] NoTrans_MultiDb_sbm {
+            get {
+                return ((byte[])(ResourceManager.GetObject("NoTrans_MultiDb_sbm", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] SimpleSelect {
+            get {
+                return ((byte[])(ResourceManager.GetObject("SimpleSelect", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] SyntaxError {
+            get {
+                return ((byte[])(ResourceManager.GetObject("SyntaxError", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] InsertForThreadedTest {
+            get {
+                return ((byte[])(ResourceManager.GetObject("InsertForThreadedTest", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type string.
+        /// </summary>
+        internal static string TableLockingScript {
+            get {
+                return ResourceManager.GetString("TableLockingScript", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] SimpleSelect_WithCodeReview {
+            get {
+                return ((byte[])(ResourceManager.GetObject("SimpleSelect_WithCodeReview", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] dbconfig {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] concurrency {
+            get {
+                return ((byte[])(ResourceManager.GetObject("concurrency", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] concurrency_doubledb {
+            get {
+                return ((byte[])(ResourceManager.GetObject("concurrency_doubledb", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] batch_settings {
+            get {
+                return ((byte[])(ResourceManager.GetObject("batch-settings", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] batch_settings_multipleeh {
+            get {
+                return ((byte[])(ResourceManager.GetObject("batch_settings_multipleeh", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] batch_settings_oldstyle_eventhublogging {
+            get {
+                return ((byte[])(ResourceManager.GetObject("batch-settings-oldstyle-eventhublogging", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] batch_settings_multipleeh_oldstyle {
+            get {
+                return ((byte[])(ResourceManager.GetObject("batch_settings_multipleeh_oldstyle", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] concurrency_tag {
+            get {
+                return ((byte[])(ResourceManager.GetObject("concurrency_tag", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        internal static byte[] batch_settings_encrypted {
+            get {
+                return ((byte[])(ResourceManager.GetObject("batch_settings_encrypted", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type string.
+        /// </summary>
+        internal static string settingsfilekey {
+            get {
+                return ResourceManager.GetString("settingsfilekey", resourceCulture);
+            }
+        }
+        
     }
 }

@@ -59,5 +59,87 @@ namespace SqlBuildManager.Console.PostgreSQL.IntegrationTest.Properties {
                 resourceCulture = value;
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig_4 {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig_4", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig_8 {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig_8", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] dbconfig_doubledb {
+            get {
+                return ((byte[])(ResourceManager.GetObject("dbconfig_doubledb", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] PG_SimpleSelect {
+            get {
+                return ((byte[])(ResourceManager.GetObject("PG_SimpleSelect", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] PG_SimpleSelect_client {
+            get {
+                return ((byte[])(ResourceManager.GetObject("PG_SimpleSelect_client", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] PG_SimpleSelect_DoubleClient {
+            get {
+                return ((byte[])(ResourceManager.GetObject("PG_SimpleSelect_DoubleClient", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] PG_InsertForThreadedTest {
+            get {
+                return ((byte[])(ResourceManager.GetObject("PG_InsertForThreadedTest", resourceCulture)));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type byte[].
+        /// </summary>
+        public static byte[] PG_SyntaxError {
+            get {
+                return ((byte[])(ResourceManager.GetObject("PG_SyntaxError", resourceCulture)));
+            }
+        }
+        
     }
 }
