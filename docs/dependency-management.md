@@ -12,6 +12,12 @@ NuGet versions are declared once in `src/Directory.Packages.props`. Project file
 The repository intentionally aligns shared test tooling and Microsoft.Extensions packages to one
 version. Use `VersionOverride` only for a documented compatibility exception.
 
+Keep central entries for directly referenced packages and documented security/compatibility
+pins only. Transitive pinning is enabled, so an otherwise unused `PackageVersion` can cause
+a downgrade error when a parent package is updated. Remove unnecessary entries rather than
+adding project-level overrides. Keep the Pkcs security pin until its parent dependencies
+require a patched version; do not remove generated transitive entries from lock files.
+
 ## Reproducible restore
 
 Every project has a committed `packages.lock.json`. Normal local restores may update a lock file;
