@@ -112,7 +112,7 @@ $baseParams += @("--batchaccountname", $batchAccountName)
 # NO --batchaccountkey - will use Managed Identity
 $baseParams += @("--batchaccounturl", "https://$batchAcctEndpoint")
 $baseParams += @("--batchnodecount", "2")
-$baseParams += @("--batchvmsize", "Standard_D2s_v3")
+$baseParams += @("--batchvmsize", "Standard_D2s_v6")
 $baseParams += @("--rootloggingpath", "C:/temp")
 $baseParams += @("--storageaccountname", $storageAccountName)
 $baseParams += @("--relayproxyendpoint", "https://$relayNamespaceName.servicebus.windows.net/relayproxy")
