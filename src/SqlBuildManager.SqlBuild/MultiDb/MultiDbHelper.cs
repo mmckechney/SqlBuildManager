@@ -51,8 +51,7 @@ namespace SqlBuildManager.SqlBuild.MultiDb
         {
             if (File.Exists(fileName))
             {
-                string[] contents = File.ReadAllLines(fileName);
-                return ImportMultiDbTextConfig(contents);
+                return ImportMultiDbTextConfigLines(File.ReadLines(fileName));
             }
             else
             {
@@ -92,13 +91,16 @@ namespace SqlBuildManager.SqlBuild.MultiDb
         /// <param name="fileContents"></param>
         /// <returns></returns>
         public static MultiDbData ImportMultiDbTextConfig(string[] fileContents)
+            => ImportMultiDbTextConfigLines(fileContents);
+
+        private static MultiDbData ImportMultiDbTextConfigLines(IEnumerable<string> fileContents)
         {
             int dummySequence = 0;
             MultiDbData cfg = new MultiDbData();
-            for (int i = 0; i < fileContents.Length; i++)
+            int i = -1;
+            foreach (string line in fileContents)
             {
-
-                string line = fileContents[i];
+                i++;
 
                 //Skip empty lines...
                 if (line.Trim().Length == 0)
