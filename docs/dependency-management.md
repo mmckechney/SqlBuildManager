@@ -76,7 +76,7 @@ under **Settings > Code security and analysis** in addition to the pull-request 
 
 ## Container distribution
 
-The production CLI and RelayProxy use framework-dependent .NET 10 output on the matching
-`mcr.microsoft.com/dotnet/runtime:10.0` image. Dockerfiles copy central package metadata, project
+The production CLI and RelayProxy use framework-dependent .NET 11 output on the matching
+`mcr.microsoft.com/dotnet/runtime:11.0-resolute` image. Dockerfiles copy central package metadata, project
 manifests, and lock files before source so source-only changes reuse the restore layer. Test images
 retain the SDK runtime because they execute `dotnet vstest`.

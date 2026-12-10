@@ -1,7 +1,7 @@
 {
   "version": 2,
   "dependencies": {
-    "net10.0": {
+    "net11.0": {
       "Azure.Identity": {
         "type": "Direct",
         "requested": "[1.21.0, )",
@@ -28,9 +28,7 @@
         "resolved": "11.0.1",
         "contentHash": "nhyQtnOfPUumnAzPRRHLUFh9IbKMdjpFnJNVxwTA3k8Z8jgMMb7eUGPNyQgwDwMop+UQUPyuo1D7au4hZYqrPQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1"
+          "Microsoft.Extensions.DependencyInjection": "11.0.1"
         }
       },
       "MSTest.TestFramework": {
@@ -143,27 +141,14 @@
       "Microsoft.Extensions.Configuration": {
         "type": "Transitive",
         "resolved": "11.0.1",
-        "contentHash": "/VjBdcu01co8cRUu3MUcuqMSSXQzE03eP1r4awWVvMnuF9e8JLcEz+80NowgNtYXH4tkXM8Iqsa4onUueQq/DA==",
-        "dependencies": {
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Primitives": "11.0.1"
-        }
-      },
-      "Microsoft.Extensions.Configuration.Abstractions": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "CI0iTr43i1xSmieuS8CqlQ/8zDM8vqMaa2j7kIM7yAodxqVuC+t8J1B9WCqbJ7EGOMwSWg0lQVAP6xAANuVuVg==",
-        "dependencies": {
-          "Microsoft.Extensions.Primitives": "11.0.1"
-        }
+        "contentHash": "/VjBdcu01co8cRUu3MUcuqMSSXQzE03eP1r4awWVvMnuF9e8JLcEz+80NowgNtYXH4tkXM8Iqsa4onUueQq/DA=="
       },
       "Microsoft.Extensions.Configuration.Binder": {
         "type": "Transitive",
         "resolved": "11.0.1",
         "contentHash": "H3EzAXLouOgHWykxMOhZso9g4+VR1nn/Wut0xzNerVdNDtaypiIFw6lCV+mChstHLv09LMvrtAV93VRRj2HPSw==",
         "dependencies": {
-          "Microsoft.Extensions.Configuration": "11.0.1",
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1"
+          "Microsoft.Extensions.Configuration": "11.0.1"
         }
       },
       "Microsoft.Extensions.Configuration.CommandLine": {
@@ -171,8 +156,7 @@
         "resolved": "11.0.1",
         "contentHash": "y8mdtfZeyYbE7o7xSVsb/bIggDLDgT63Bobqq6PSQdOUHbbXimh89td1OdchwHyLbmE3+q84LbCSeBKkxzn5mw==",
         "dependencies": {
-          "Microsoft.Extensions.Configuration": "11.0.1",
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1"
+          "Microsoft.Extensions.Configuration": "11.0.1"
         }
       },
       "Microsoft.Extensions.Configuration.EnvironmentVariables": {
@@ -180,8 +164,7 @@
         "resolved": "11.0.1",
         "contentHash": "kC6KLiUgExGzMOEX6iTLiPBuN4I7s/yk31Du2R7izMMIBa+W7+Mcpet5JQf5qtPpQqBRpxf8cljRv0KNerH4iw==",
         "dependencies": {
-          "Microsoft.Extensions.Configuration": "11.0.1",
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1"
+          "Microsoft.Extensions.Configuration": "11.0.1"
         }
       },
       "Microsoft.Extensions.Configuration.UserSecrets": {
@@ -189,24 +172,14 @@
         "resolved": "11.0.1",
         "contentHash": "HOKyZ1ndHCQZTuFhxf+dWKkzA+Os0sbLl25N70tKSXldJI3VOUx2gSAdwrXwwbdcH/nVr6pugvZhWgNmRyhrLQ==",
         "dependencies": {
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1",
           "Microsoft.Extensions.Configuration.Json": "11.0.1",
-          "Microsoft.Extensions.FileProviders.Abstractions": "11.0.1",
           "Microsoft.Extensions.FileProviders.Physical": "11.0.1"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
         "type": "Transitive",
         "resolved": "11.0.1",
-        "contentHash": "jP60yZEsYAVbGHSGHF8oi/QBdDo+X1D0iH21/19Wv5BcUxhCILwjNS3qMAn+IDLiAceN9wXCvBx1VWUaT6Z4YQ==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1"
-        }
-      },
-      "Microsoft.Extensions.DependencyInjection.Abstractions": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "mvuQFlzKlwR+g6igrL1So6G1IpOCDwbAHe46fMoynN1nE9G9QS8v6AZYiefkUYS0wq91kr69AgMufn0MuvvDig=="
+        "contentHash": "jP60yZEsYAVbGHSGHF8oi/QBdDo+X1D0iH21/19Wv5BcUxhCILwjNS3qMAn+IDLiAceN9wXCvBx1VWUaT6Z4YQ=="
       },
       "Microsoft.Extensions.Diagnostics": {
         "type": "Transitive",
@@ -214,26 +187,7 @@
         "contentHash": "Il0fR2QKoHk06YPID/TXaAeEl4G47tENOjYaDQjeqHnIn2msZlB+G6rmskrCUCVgVy2ip75M7KhWfd36hUgDFg==",
         "dependencies": {
           "Microsoft.Extensions.Configuration": "11.0.1",
-          "Microsoft.Extensions.Diagnostics.Abstractions": "11.0.1",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "11.0.1"
-        }
-      },
-      "Microsoft.Extensions.Diagnostics.Abstractions": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "H3uU/Gro38Mipeq9/fXmOdaN9dECn36OM+KI1EbGspdAGsA532yXmjbJjbi15SMBxQKWUsFT8lfVbZq8UArJGg==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1",
-          "System.Diagnostics.DiagnosticSource": "11.0.1"
-        }
-      },
-      "Microsoft.Extensions.FileProviders.Abstractions": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "VDaQcup3yB36H7Yn9hfc6zwY1fWNNk/3rwNUpe/AzrvBUDTlIGVhsepzJkQe9iuHMwAZKjMkLrE3T+H34qr6eQ==",
-        "dependencies": {
-          "Microsoft.Extensions.Primitives": "11.0.1"
         }
       },
       "Microsoft.Extensions.FileProviders.Physical": {
@@ -241,30 +195,7 @@
         "resolved": "11.0.1",
         "contentHash": "MOzDh4okptxwQ7V9551qO7FCaAE0onapFxgmceS90Tv0vfTWrBsQGJhc2/1VI7JSR3RXNt5uwDypr4lEMmaj8A==",
         "dependencies": {
-          "Microsoft.Extensions.FileProviders.Abstractions": "11.0.1",
-          "Microsoft.Extensions.FileSystemGlobbing": "11.0.1",
-          "Microsoft.Extensions.Primitives": "11.0.1"
-        }
-      },
-      "Microsoft.Extensions.Hosting.Abstractions": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "VTtIzYt2ktNtdznfFQdEMMzGYZ9F0h+MPy5scfTjWKj3dIYb6EX5GNcbpK7XHoFl/SxQ+0RpLHo8T4h9Ar5org==",
-        "dependencies": {
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Diagnostics.Abstractions": "11.0.1",
-          "Microsoft.Extensions.FileProviders.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1"
-        }
-      },
-      "Microsoft.Extensions.Logging.Abstractions": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "j+PCC0f+zoadnp5WKUi3nEXgKRzT9YngpHyxxcYeWyf9HnJIbnOYRKXfLnrUwtDhwuBvIiBcNMTNxs7tdeWo/A==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
-          "System.Diagnostics.DiagnosticSource": "11.0.1"
+          "Microsoft.Extensions.FileSystemGlobbing": "11.0.1"
         }
       },
       "Microsoft.Extensions.Logging.Configuration": {
@@ -273,12 +204,8 @@
         "contentHash": "j4vIvA1ijmZQuKqh+iANYfc2aXIU+4p9XObsDnY3Ooy0TejW5abfPGG+a5zP6jgYFi4gKsrc1vCOZgyC+YEaAg==",
         "dependencies": {
           "Microsoft.Extensions.Configuration": "11.0.1",
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1",
           "Microsoft.Extensions.Configuration.Binder": "11.0.1",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
           "Microsoft.Extensions.Logging": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1",
           "Microsoft.Extensions.Options.ConfigurationExtensions": "11.0.1"
         }
       },
@@ -287,9 +214,7 @@
         "resolved": "11.0.1",
         "contentHash": "0IshyxiWKjxbM0ceIE96k7zTnMCWBR60TvGiQITTJrPFjeE5jR/7HMP1xoAjlWamoFDtcedg1MC4uZSsDlo2RQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Logging": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1"
+          "Microsoft.Extensions.Logging": "11.0.1"
         }
       },
       "Microsoft.Extensions.Logging.EventLog": {
@@ -297,11 +222,8 @@
         "resolved": "11.0.1",
         "contentHash": "GFHmRU6OM63Qroac7pUQmjAVBViH4utpByTNaonVdTaqD5J4SkuqojwkFAP3pAuv3F57kh7TN5/H/lftT82svg==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
           "Microsoft.Extensions.Logging": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1",
           "Microsoft.Extensions.Logging.Configuration": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1",
           "System.Diagnostics.EventLog": "11.0.1"
         }
       },
@@ -310,21 +232,7 @@
         "resolved": "11.0.1",
         "contentHash": "Rdf+LHQOn55kkvT0pfpHNs03PqMLTtHwEJ7O5m48ME4GRtLCAbKws7qUaRDAVSH50SOplo+HW1r/VbZoLHWQBQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Logging": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1",
-          "Microsoft.Extensions.Primitives": "11.0.1",
-          "System.Text.Json": "11.0.1"
-        }
-      },
-      "Microsoft.Extensions.Options": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "MQAQINdGDKuq+vblUVlk+og3IvZJcrMW7ZsFwEIJpjH3sDnexYcDSN5Uwan1buKbqe/YENtZOqqVQDZhrNk+4Q==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Primitives": "11.0.1"
+          "Microsoft.Extensions.Logging": "11.0.1"
         }
       },
       "Microsoft.Extensions.Options.ConfigurationExtensions": {
@@ -332,17 +240,8 @@
         "resolved": "11.0.1",
         "contentHash": "lUDBVPCPaLANlCJ9HUk/NuifUgzLMF/OpJTnrrY3Dzp4xBZXRKjBDYgEIzdLeFzLtSLdnH/9GK886WdkuZ1HqA==",
         "dependencies": {
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Configuration.Binder": "11.0.1",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1",
-          "Microsoft.Extensions.Primitives": "11.0.1"
+          "Microsoft.Extensions.Configuration.Binder": "11.0.1"
         }
-      },
-      "Microsoft.Extensions.Primitives": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "zaBYNedf9nbR/cezCxCbkvAanHcvonSnqZLnp0NbcxrRF4QrweXNVcJdzYgDdy17GjB8hu3D4sMWb0IOw+lh4Q=="
       },
       "Microsoft.Identity.Client": {
         "type": "Transitive",
@@ -369,10 +268,7 @@
       "Microsoft.Net.Http.Headers": {
         "type": "Transitive",
         "resolved": "2.2.0",
-        "contentHash": "iZNkjYqlo8sIOI0bQfpsSoMTmB/kyvmV2h225ihyZT33aTp48ZpF6qYnXxzSXmHt8DpBAwBTX+1s1UFLbYfZKg==",
-        "dependencies": {
-          "Microsoft.Extensions.Primitives": "2.2.0"
-        }
+        "contentHash": "iZNkjYqlo8sIOI0bQfpsSoMTmB/kyvmV2h225ihyZT33aTp48ZpF6qYnXxzSXmHt8DpBAwBTX+1s1UFLbYfZKg=="
       },
       "Microsoft.Rest.ClientRuntime": {
         "type": "Transitive",
@@ -447,9 +343,6 @@
         "resolved": "1.17.0",
         "contentHash": "Qosgq/NjCWa8PgZpPfglyR0D/7NvznGWVrIkKV+bAni/dq/GqiRA2/n3+p5y7Mtk7VXb6SABsc7TEAiJIROr4w==",
         "dependencies": {
-          "Microsoft.Extensions.Configuration.Abstractions": "10.0.10",
-          "Microsoft.Extensions.Hosting.Abstractions": "10.0.10",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.10",
           "System.Memory.Data": "10.0.10"
         }
       },
@@ -472,11 +365,6 @@
           "System.Diagnostics.PerformanceCounter": "8.0.0"
         }
       },
-      "System.Diagnostics.DiagnosticSource": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "ZoXxzRlqESIeIQTa849ROokip2026g20rvyfA5ogrOmhrxXqn7Sqs8Y2iI2vlVVBxACbKlGmIdxGGeRYlauikA=="
-      },
       "System.Diagnostics.PerformanceCounter": {
         "type": "Transitive",
         "resolved": "8.0.0",
@@ -495,11 +383,6 @@
         "resolved": "8.0.1",
         "contentHash": "KYkIOAvPexQOLDxPO2g0BVoWInnQhPpkFzRqvNrNrMhVT6kqhVr0zEb6KCHlptLFukxnZrjuMVAnxK7pOGUYrw=="
       },
-      "System.IO.Pipelines": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "feMBVdqRSSusRELiA8eS5GTUUbo3nacQMsqlLteqQ1BLkHoW960jgcW8fSwYr483UWn2QL6cZfpp7FFqmvu1tw=="
-      },
       "System.Management": {
         "type": "Transitive",
         "resolved": "8.0.0",
@@ -507,11 +390,6 @@
         "dependencies": {
           "System.CodeDom": "8.0.0"
         }
-      },
-      "System.Reflection.TypeExtensions": {
-        "type": "Transitive",
-        "resolved": "4.7.0",
-        "contentHash": "VybpaOQQhqE6siHppMktjfGBw1GCwvCqiufqmP8F1nj7fTUNtW35LOEt3UZTEsECfo+ELAl/9o9nJx3U91i7vA=="
       },
       "System.Runtime.Caching": {
         "type": "Transitive",
@@ -532,20 +410,6 @@
         "contentHash": "v/BBylw7XevuAsHXoX9dDUUfmBIcUf7Lkz8K3ZXIKz3YRKpw8YftpSir4n4e/jDTKFoaK37AsC3xnk+GNFI1Ow==",
         "dependencies": {
           "System.Windows.Extensions": "8.0.0"
-        }
-      },
-      "System.Text.Encodings.Web": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "v392Ljqdp5GlxJocaEJ+h0md6vf/7aBhSAYki0rMXw4KzZDkhFT6QdVy8njfdrl8T5Xy48GDa0QB0UTgYYzG8g=="
-      },
-      "System.Text.Json": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "kG6MwRvVAzYZyiGYddvC9vqL5FXJva0nGCW69oAsCmWh3zxipvz2QC78o+Z42wH8lSCI4E7vP4Hk9TvhcLmCwA==",
-        "dependencies": {
-          "System.IO.Pipelines": "11.0.1",
-          "System.Text.Encodings.Web": "11.0.1"
         }
       },
       "System.Threading.RateLimiting": {
@@ -576,7 +440,6 @@
           "Azure.Security.KeyVault.Secrets": "[4.12.0, )",
           "Azure.Storage.Blobs": "[12.30.2, )",
           "Microsoft.Azure.Batch": "[16.3.1, )",
-          "Microsoft.Extensions.Caching.Abstractions": "[11.0.1, )",
           "Microsoft.Extensions.Caching.Memory": "[11.0.1, )",
           "Microsoft.Extensions.Configuration.FileExtensions": "[11.0.1, )",
           "Microsoft.Extensions.Configuration.Json": "[11.0.1, )",
@@ -698,8 +561,6 @@
         "contentHash": "NSC9y45rNoR7KTIjlbDtxAoadOVzi+rEOEFQXZHclJehB9/N8aesJOY0r1Kj2xxyzHSm+SzeOIHGMsRG/Klu2Q==",
         "dependencies": {
           "Microsoft.Bcl.AsyncInterfaces": "10.0.10",
-          "Microsoft.Extensions.Configuration.Abstractions": "10.0.10",
-          "Microsoft.Extensions.Hosting.Abstractions": "10.0.10",
           "Microsoft.Identity.Client": "4.92.0",
           "Microsoft.Identity.Client.Extensions.Msal": "4.92.0",
           "System.ClientModel": "1.17.0",
@@ -714,8 +575,7 @@
         "dependencies": {
           "Azure.Core": "1.46.2",
           "Azure.Core.Amqp": "1.3.1",
-          "Microsoft.Azure.Amqp": "2.7.0",
-          "System.Reflection.TypeExtensions": "4.7.0"
+          "Microsoft.Azure.Amqp": "2.7.0"
         }
       },
       "Azure.Messaging.EventHubs.Processor": {
@@ -726,8 +586,7 @@
         "dependencies": {
           "Azure.Messaging.EventHubs": "5.12.2",
           "Azure.Storage.Blobs": "12.23.0",
-          "Microsoft.Azure.Amqp": "2.7.0",
-          "System.Reflection.TypeExtensions": "4.7.0"
+          "Microsoft.Azure.Amqp": "2.7.0"
         }
       },
       "Azure.Messaging.ServiceBus": {
@@ -854,28 +713,11 @@
           "System.Threading.RateLimiting": "10.0.15"
         }
       },
-      "Microsoft.Extensions.Caching.Abstractions": {
-        "type": "CentralTransitive",
-        "requested": "[11.0.1, )",
-        "resolved": "11.0.1",
-        "contentHash": "irqICUrhTeHEyP6X9+TkNUO5ycKbgOIkZRRSAHdQzmSMVkfCRLCW1d1eGH1Vqc884xBFqjZRtazu6q+mW8K+kw==",
-        "dependencies": {
-          "Microsoft.Extensions.Primitives": "11.0.1"
-        }
-      },
       "Microsoft.Extensions.Caching.Memory": {
         "type": "CentralTransitive",
         "requested": "[11.0.1, )",
         "resolved": "11.0.1",
-        "contentHash": "l0+sfyZZaxfG4W+2Sg7czwF0tui9FWGGh9/PtCfS3drwZS6AOWGaD2ryykclNgf81sAxrB6lWr3/lefPcV3Mgw==",
-        "dependencies": {
-          "Microsoft.Extensions.Caching.Abstractions": "11.0.1",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1",
-          "Microsoft.Extensions.Primitives": "11.0.1",
-          "System.Diagnostics.DiagnosticSource": "11.0.1"
-        }
+        "contentHash": "l0+sfyZZaxfG4W+2Sg7czwF0tui9FWGGh9/PtCfS3drwZS6AOWGaD2ryykclNgf81sAxrB6lWr3/lefPcV3Mgw=="
       },
       "Microsoft.Extensions.Configuration.FileExtensions": {
         "type": "CentralTransitive",
@@ -884,10 +726,7 @@
         "contentHash": "ek73qRRfVnYNfYPc0suYuVA1QgsrRfBeHREMuwauDPwmtqU7NMtd0UoA4UwTBAhuJpn9E+vX/xVY3dOlMGpX3A==",
         "dependencies": {
           "Microsoft.Extensions.Configuration": "11.0.1",
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1",
-          "Microsoft.Extensions.FileProviders.Abstractions": "11.0.1",
-          "Microsoft.Extensions.FileProviders.Physical": "11.0.1",
-          "Microsoft.Extensions.Primitives": "11.0.1"
+          "Microsoft.Extensions.FileProviders.Physical": "11.0.1"
         }
       },
       "Microsoft.Extensions.Configuration.Json": {
@@ -897,10 +736,7 @@
         "contentHash": "H2sXdCb1BcdtX1Zj5IlgQ89m9UJQOBOBny/1tT2EULNkUSCqzO/ZUMpApvMmF+j5GLDkc4KNH0s15ryGrfg0TA==",
         "dependencies": {
           "Microsoft.Extensions.Configuration": "11.0.1",
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Configuration.FileExtensions": "11.0.1",
-          "Microsoft.Extensions.FileProviders.Abstractions": "11.0.1",
-          "System.Text.Json": "11.0.1"
+          "Microsoft.Extensions.Configuration.FileExtensions": "11.0.1"
         }
       },
       "Microsoft.Extensions.FileSystemGlobbing": {
@@ -916,7 +752,6 @@
         "contentHash": "AwYoi4WHTDQ+oY6hQllukVmLXYnlPa3pJ3PEm7D8qOqL86xzYQUcraoZNzfD9JkVQCO0/cmtXusZa06saIlijg==",
         "dependencies": {
           "Microsoft.Extensions.Configuration": "11.0.1",
-          "Microsoft.Extensions.Configuration.Abstractions": "11.0.1",
           "Microsoft.Extensions.Configuration.Binder": "11.0.1",
           "Microsoft.Extensions.Configuration.CommandLine": "11.0.1",
           "Microsoft.Extensions.Configuration.EnvironmentVariables": "11.0.1",
@@ -924,19 +759,14 @@
           "Microsoft.Extensions.Configuration.Json": "11.0.1",
           "Microsoft.Extensions.Configuration.UserSecrets": "11.0.1",
           "Microsoft.Extensions.DependencyInjection": "11.0.1",
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
           "Microsoft.Extensions.Diagnostics": "11.0.1",
-          "Microsoft.Extensions.FileProviders.Abstractions": "11.0.1",
           "Microsoft.Extensions.FileProviders.Physical": "11.0.1",
-          "Microsoft.Extensions.Hosting.Abstractions": "11.0.1",
           "Microsoft.Extensions.Logging": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1",
           "Microsoft.Extensions.Logging.Configuration": "11.0.1",
           "Microsoft.Extensions.Logging.Console": "11.0.1",
           "Microsoft.Extensions.Logging.Debug": "11.0.1",
           "Microsoft.Extensions.Logging.EventLog": "11.0.1",
-          "Microsoft.Extensions.Logging.EventSource": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1"
+          "Microsoft.Extensions.Logging.EventSource": "11.0.1"
         }
       },
       "Microsoft.Extensions.Logging.Console": {
@@ -945,12 +775,8 @@
         "resolved": "11.0.1",
         "contentHash": "1yGKDsiTifaBWpFWvqMu/4D69Q5B+SIyTtVHNJLag2mxH0oHGGTq2iPfFGzEYJ5BD/x2IYVTIYhhPa2Nlo/gjw==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
           "Microsoft.Extensions.Logging": "11.0.1",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.1",
-          "Microsoft.Extensions.Logging.Configuration": "11.0.1",
-          "Microsoft.Extensions.Options": "11.0.1",
-          "System.Text.Json": "11.0.1"
+          "Microsoft.Extensions.Logging.Configuration": "11.0.1"
         }
       },
       "Microsoft.SqlServer.DacFx": {
@@ -997,21 +823,13 @@
         "type": "CentralTransitive",
         "requested": "[3.0.0, )",
         "resolved": "3.0.0",
-        "contentHash": "ioYpdWl4xa9iVNsnWzIsYUuSr5MJ3KRZJ69QvzQdfDd1ax6s6GDXs65gCTt/eY/fzG4IiYxCgiu5urWUfk3AwQ==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.15"
-        }
+        "contentHash": "ioYpdWl4xa9iVNsnWzIsYUuSr5MJ3KRZJ69QvzQdfDd1ax6s6GDXs65gCTt/eY/fzG4IiYxCgiu5urWUfk3AwQ=="
       },
       "Npgsql": {
         "type": "CentralTransitive",
         "requested": "[11.0.0, )",
         "resolved": "11.0.0",
-        "contentHash": "ozQ8GJcEAiW6XSKz2RUpdJDvM4l380BdHx/MRB7QJHL2cTH/0js7f/cisCaYMrZvVUj4/HIW80UjXxI+ikQQzQ==",
-        "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
-          "Microsoft.Extensions.Logging.Abstractions": "11.0.0"
-        }
+        "contentHash": "ozQ8GJcEAiW6XSKz2RUpdJDvM4l380BdHx/MRB7QJHL2cTH/0js7f/cisCaYMrZvVUj4/HIW80UjXxI+ikQQzQ=="
       },
       "Polly": {
         "type": "CentralTransitive",
@@ -1114,10 +932,7 @@
         "type": "CentralTransitive",
         "requested": "[11.0.1, )",
         "resolved": "11.0.1",
-        "contentHash": "Bw7SYts3nF6iJIQtNIs2bXtOJysVDI5W7HTc2gJDjF/KMBkDdMjdCp+0mG9IS+rO4mgyx+x6GmgyJWtVCw+pmg==",
-        "dependencies": {
-          "System.Text.Json": "11.0.1"
-        }
+        "contentHash": "Bw7SYts3nF6iJIQtNIs2bXtOJysVDI5W7HTc2gJDjF/KMBkDdMjdCp+0mG9IS+rO4mgyx+x6GmgyJWtVCw+pmg=="
       },
       "System.Security.Cryptography.Pkcs": {
         "type": "CentralTransitive",

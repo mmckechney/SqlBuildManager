@@ -10,7 +10,7 @@ on:
       - master
 
 env:
-  DOTNET_VERSION: 'net10.0'
+  DOTNET_VERSION: 'net11.0'
   DOTNET_FRAMEWORK_VERSION: '10.x'  
 
 jobs:

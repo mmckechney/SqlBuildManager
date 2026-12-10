@@ -48,7 +48,7 @@ Write-Host "Repo Root: $repoRoot" -ForegroundColor DarkGreen
 . (Join-Path $repoRoot 'scripts\test_config_paths.ps1')
 $outputPath = Get-TestConfigPath -envName $envName -repoRoot $repoRoot -Create
 
-$sbmExe = Join-Path $repoRoot "src\SqlBuildManager.Console\bin\Debug\net10.0\sbm.exe"
+$sbmExe = Join-Path $repoRoot "src\SqlBuildManager.Console\bin\Debug\net11.0\sbm.exe"
 write-Host "SBM Executable: $sbmExe" -ForegroundColor DarkGreen
 
 $sqlServerDeployed = Get-AzdEnvValue "DEPLOY_SQLSERVER"
