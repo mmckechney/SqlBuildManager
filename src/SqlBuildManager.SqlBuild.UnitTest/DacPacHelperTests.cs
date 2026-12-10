@@ -133,6 +133,48 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         }
 
         [TestMethod]
+        [DataRow("\r\n")]
+        [DataRow("\n")]
+        public void Clean_DirectivesInsideSqlCmdGuard_PreservesFollowingDdl(string newline)
+        {
+            string guard = """
+                IF N'$(__IsSqlCmdEnabled)' NOT LIKE N'True'
+                BEGIN
+                    :setvar DatabaseName "Example"
+                    PRINT N'SQLCMD mode must be enabled to successfully execute this script.';
+                    :setvar DefaultFilePrefix "Example"
+                    SET NOEXEC ON;
+                END
+                """;
+            string raw = guard.ReplaceLineEndings(newline) + newline + "GO" + newline + DropDefault;
+
+            Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
+            Assert.AreEqual("GO" + newline + DropDefault, cleaned);
+        }
+
+        [TestMethod]
+        [DataRow("CREATE PROCEDURE dbo.EnableSnapshots AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
+        [DataRow("ALTER PROCEDURE dbo.EnableSnapshots AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
+        [DataRow("CREATE OR ALTER PROCEDURE dbo.EnableSnapshots AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
+        [DataRow("CREATE TRIGGER dbo.EnableSnapshots ON dbo.Example AFTER INSERT AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
+        [DataRow("ALTER TRIGGER dbo.EnableSnapshots ON dbo.Example AFTER INSERT AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
+        [DataRow("CREATE OR ALTER TRIGGER dbo.EnableSnapshots ON dbo.Example AFTER INSERT AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
+        public void Clean_StoredModuleContextOperation_PreservesDefinition(string raw)
+        {
+            Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
+            Assert.AreEqual(raw, cleaned);
+        }
+
+        [TestMethod]
+        [DataRow("IF 1 = 1 BEGIN ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON; END")]
+        [DataRow("BEGIN ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON; END")]
+        public void Clean_DeploymentContextOperationAfterModule_Fails(string deployment)
+        {
+            string raw = "CREATE PROCEDURE dbo.EnableSnapshots AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;\nGO\n" + deployment;
+            AssertFailure(raw, "operation");
+        }
+
+        [TestMethod]
         public void Clean_SettingsDoNotRestartAfterDdl_AndMixedBlocksAreNotDiscarded()
         {
             AssertFailure(Upgrade() + "\n" + Options, "operation");
