@@ -10,13 +10,28 @@ NuGet versions are declared once in `src/Directory.Packages.props`. Project file
 3. Refresh and commit every changed `packages.lock.json`.
 
 The repository intentionally aligns shared test tooling and Microsoft.Extensions packages to one
-version. Use `VersionOverride` only for a documented compatibility exception.
+version. Update Microsoft.Extensions packages together with `System.Diagnostics.EventLog`:
+Hosting depends on EventLog through its logging provider. Use `VersionOverride` only for a
+documented compatibility exception.
+
+SqlClient updates also depend on central entries outside the SqlClient family. SqlClient 8.0.0
+requires `System.Configuration.ConfigurationManager` >= 10.0.15, and its Azure extension
+requires `Azure.Core` >= 1.65.0. Keep those floors compatible before using the solution-level
+NuGet updater, which can restore each package change before applying the next one.
 
 Keep central entries for directly referenced packages and documented security/compatibility
 pins only. Transitive pinning is enabled, so an otherwise unused `PackageVersion` can cause
 a downgrade error when a parent package is updated. Remove unnecessary entries rather than
-adding project-level overrides. Keep the Pkcs security pin until its parent dependencies
-require a patched version; do not remove generated transitive entries from lock files.
+adding project-level overrides. Keep the Pkcs and Microsoft.Bcl.Cryptography security pins
+until their parent dependencies require patched versions; do not remove generated transitive
+entries from lock files.
+
+For a coordinated update, run `.\scripts\utility\update_sbm_nuget.ps1` from any directory
+with `dotnet-outdated-tool` installed. It applies upgrades without intermediate restore checks,
+then refreshes all lock-file roots and builds the solution. High and critical audit findings
+fail the restore, as in CI; review major-version changes before accepting them. Updating
+packages individually in an IDE can temporarily produce downgrade errors; update the
+related packages together before restoring.
 
 ## Reproducible restore
 

@@ -13,6 +13,7 @@ updates:
     microsoft-extensions:
       patterns:
       - "Microsoft.Extensions.*"
+      - "System.Diagnostics.EventLog"
     test-tooling:
       patterns:
       - "Microsoft.NET.Test.Sdk"
