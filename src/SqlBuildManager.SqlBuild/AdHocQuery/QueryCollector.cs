@@ -93,6 +93,13 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
         /// </param>
         public bool GetQueryResults(string fileName, ReportType reportType, string query, int scriptTimeout, int maxConcurrency = DefaultMaxConcurrency)
         {
+            return GetQueryResultsAsync(fileName, reportType, query, scriptTimeout, maxConcurrency,
+                runner => runner.CollectQueryData()).GetAwaiter().GetResult();
+        }
+
+        internal async Task<bool> GetQueryResultsAsync(string fileName, ReportType reportType, string query,
+            int scriptTimeout, int maxConcurrency, Func<QueryCollectionRunner, Task<(int, string)>> collectQueryData)
+        {
             resultsFilePath = Path.Combine(Path.GetDirectoryName(fileName)!, Guid.NewGuid().ToString());
 
             if(!EnsureOutputPath(resultsFilePath))
@@ -117,7 +124,7 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
                     db = srv.ServerName + "." + ovr.OverrideDbTarget;
 
                     QueryCollectionRunner runner = new QueryCollectionRunner(srv.ServerName, ovr.OverrideDbTarget, query, ovr.QueryRowData, reportType, resultsFilePath, scriptTimeout, connData);
-                    queryTasks.Add(RunThrottled(runner, throttle));
+                    queryTasks.Add(RunThrottled(runner, throttle, collectQueryData));
                 }
             }
 
@@ -141,7 +148,7 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
                     }
                 }
             });
-            Task.WhenAll(completionTasks).GetAwaiter().GetResult();
+            await Task.WhenAll(completionTasks).ConfigureAwait(false);
 
             if (bgWorker != null && bgWorker.WorkerReportsProgress)
             {
@@ -173,12 +180,13 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
         /// Gates the start of a runner's query behind a semaphore so that at most <c>maxConcurrency</c>
         /// database queries are ever in flight at once, regardless of fleet size.
         /// </summary>
-        private static async Task<(int, string)> RunThrottled(QueryCollectionRunner runner, System.Threading.SemaphoreSlim throttle)
+        private static async Task<(int, string)> RunThrottled(QueryCollectionRunner runner, System.Threading.SemaphoreSlim throttle,
+            Func<QueryCollectionRunner, Task<(int, string)>> collectQueryData)
         {
             await throttle.WaitAsync().ConfigureAwait(false);
             try
             {
-                return await runner.CollectQueryData().ConfigureAwait(false);
+                return await collectQueryData(runner).ConfigureAwait(false);
             }
             finally
             {
