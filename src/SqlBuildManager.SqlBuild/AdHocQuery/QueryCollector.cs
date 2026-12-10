@@ -122,14 +122,26 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
             }
 
             int total = queryTasks.Count;
-            var pending = new List<Task<(int, string)>>(queryTasks);
-            while (pending.Count > 0)
+            int remaining = total;
+            var progressLock = new object();
+            var completionTasks = queryTasks.Select(async task =>
             {
-                Task<(int, string)> finished = Task.WhenAny(pending).GetAwaiter().GetResult();
-                pending.Remove(finished);
-                var percent = pending.Count == 0 ? 0 : (int)((double)pending.Count / total * 100);
-                bgWorker?.ReportProgress(percent, String.Format("Databases remaining: {0}", pending.Count));
-            }
+                try
+                {
+                    await task.ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (progressLock)
+                    {
+                        int count = --remaining;
+                        int percent = count == 0 ? 0 : (int)((double)count / total * 100);
+                        if (bgWorker != null && bgWorker.WorkerReportsProgress)
+                            bgWorker.ReportProgress(percent, String.Format("Databases remaining: {0}", count));
+                    }
+                }
+            });
+            Task.WhenAll(completionTasks).GetAwaiter().GetResult();
 
             if (bgWorker != null && bgWorker.WorkerReportsProgress)
             {
