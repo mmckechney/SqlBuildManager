@@ -19,7 +19,7 @@ namespace SqlBuildManager.Console.AzureTest.TestBase.Properties {
     // class via a tool like ResGen or Visual Studio.
     // To add or remove a member, edit your .ResX file then rerun ResGen
     // with the /str option, or rebuild your VS project.
-    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "18.0.0.0")]
+    [global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "4.0.0.0")]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
     internal class Resources {
@@ -57,6 +57,85 @@ namespace SqlBuildManager.Console.AzureTest.TestBase.Properties {
             }
             set {
                 resourceCulture = value;
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to SELECT * from dbo.NoTableExists.
+        /// </summary>
+        internal static string bad_select {
+            get {
+                return ResourceManager.GetString("bad_select", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to DELETE FROM Test
+        ///.
+        /// </summary>
+        internal static string deletequery {
+            get {
+                return ResourceManager.GetString("deletequery", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to INSERT INTO Test (Col1) VALUES &quot;Test&quot;
+        ///.
+        /// </summary>
+        internal static string insertquery {
+            get {
+                return ResourceManager.GetString("insertquery", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Byte[].
+        /// </summary>
+        internal static byte[] long_running {
+            get {
+                object obj = ResourceManager.GetObject("long_running", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to SELECT @@VERSION
+        ///.
+        /// </summary>
+        internal static string selectquery {
+            get {
+                return ResourceManager.GetString("selectquery", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Byte[].
+        /// </summary>
+        internal static byte[] SimpleSelect {
+            get {
+                object obj = ResourceManager.GetObject("SimpleSelect", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized resource of type System.Byte[].
+        /// </summary>
+        internal static byte[] SimpleSelect_DoubleClient {
+            get {
+                object obj = ResourceManager.GetObject("SimpleSelect_DoubleClient", resourceCulture);
+                return ((byte[])(obj));
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to UPDATE Test SET Col1=&quot;hello&quot;
+        ///.
+        /// </summary>
+        internal static string updatequery {
+            get {
+                return ResourceManager.GetString("updatequery", resourceCulture);
             }
         }
     }
