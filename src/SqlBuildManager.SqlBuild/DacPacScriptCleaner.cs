@@ -136,7 +136,22 @@ namespace SqlBuildManager.SqlBuild
             }
 
             var output = new StringBuilder(script);
-            foreach (var removal in removals.OrderByDescending(r => r.Start))
+            var mergedRemovals = new List<(int Start, int Length)>();
+            foreach (var removal in removals.OrderBy(r => r.Start))
+            {
+                if (mergedRemovals.Count == 0 ||
+                    removal.Start > mergedRemovals[^1].Start + mergedRemovals[^1].Length)
+                {
+                    mergedRemovals.Add(removal);
+                }
+                else
+                {
+                    var previous = mergedRemovals[^1];
+                    int end = Math.Max(previous.Start + previous.Length, removal.Start + removal.Length);
+                    mergedRemovals[^1] = (previous.Start, end - previous.Start);
+                }
+            }
+            foreach (var removal in mergedRemovals.AsEnumerable().Reverse())
                 output.Remove(removal.Start, removal.Length);
             cleaned = output.ToString().Trim();
 
@@ -202,6 +217,13 @@ namespace SqlBuildManager.SqlBuild
             internal TSqlFragment? Unsupported { get; private set; }
 
             internal ContextVisitor(HashSet<TSqlFragment> allowed) => this.allowed = allowed;
+
+            public override void ExplicitVisit(CreateProcedureStatement node) { }
+            public override void ExplicitVisit(AlterProcedureStatement node) { }
+            public override void ExplicitVisit(CreateOrAlterProcedureStatement node) { }
+            public override void ExplicitVisit(CreateTriggerStatement node) { }
+            public override void ExplicitVisit(AlterTriggerStatement node) { }
+            public override void ExplicitVisit(CreateOrAlterTriggerStatement node) { }
 
             public override void Visit(TSqlFragment node)
             {

@@ -168,5 +168,7 @@ Scripts that require `master` or another database context, unsupported server/da
 operations, or unresolved SQLCMD directives/variables are rejected before update scripts
 or a package are written. The error reports the source line; handle those operations
 separately rather than removing their context markers. Recognized leading database-option
-setup is omitted as before. Scripts containing only post-deployment steps retain the
+setup is omitted as before. The operation check applies to deployment-time SQL, including
+`IF`/`BEGIN` blocks, but not stored procedure or trigger bodies, which are defined rather
+than executed during deployment. Scripts containing only post-deployment steps retain the
 existing policy of not being used as a schema-change source.

@@ -1,5 +1,8 @@
 # SQL Build Manager Change Log
 
+### [Version 16.1.3]
+- *FIXED:* Corrects issue [CleanDacPacScript silently removes required schema operations when DacFx emits repeated database-context markers](https://github.com/mmckechney/SqlBuildManager/issues/640)
+
 ### [Version 16.1.2](https://github.com/mmckechney/SqlBuildManager/releases/tag/v16.1.2)
 - **SECURITY:** Separated Azure worker, orchestrator, and infrastructure managed identities with scoped permissions. Protected ACI runtime/bootstrap credentials with secure environment variables and updated Azure MySQL tests to use managed identity rather than native-password settings.
 - **SECURITY:** Enforced package containment and archive membership checks across extraction, execution, batching, hashing, and packaging. Invalid or ambiguous package paths, traversal, and missing script members are rejected without weakening shared-package execution.
