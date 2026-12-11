@@ -37,6 +37,28 @@ dotnet restore .\src\SqlBuildManager.SqlBuild.Benchmarks\SqlBuildManager.SqlBuil
 `Directory.Build.props` enables NuGet auditing for direct and transitive packages. CI treats high
 and critical advisories (`NU1903` and `NU1904`) as errors.
 
+## Resource accessor generation
+
+All projects with `Properties\Resources.resx` set `Generator` to `MSBuild:Compile`.
+`src\Directory.Build.targets` configures the SDK's `GenerateResource` task to generate
+`obj\<Configuration>\<TargetFramework>\Resources.Designer.cs`. The SDK includes that file
+in compilation; do not check it in or restore the legacy IDE custom tool.
+Projects requiring public accessors also set `PublicClass` to `true`.
+This applies equally to application, library, unit-test, integration-test, and Azure-test
+projects. Other designer types, such as typed DataSets and settings, are unchanged.
+
+The `.resx` and its referenced files remain the resource inputs. Build after adding or changing
+resources; both Visual Studio design-time builds and `dotnet build` use the same generator.
+An unchanged `.resx` does not guarantee a checked-in designer is safe from an IDE custom tool:
+project reloads or explicit custom-tool execution can regenerate source independently of a CLI
+build. Keeping generated accessors under `obj` removes that competing source writer.
+
+Run the isolated, database-free generation regression checks with:
+
+```powershell
+pwsh -File .\scripts\tests\Test-ResourceGeneration.ps1
+```
+
 ## Automated controls
 
 Pull requests run:

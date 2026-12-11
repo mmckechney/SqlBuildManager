@@ -6,6 +6,9 @@
     <Deterministic>false</Deterministic>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Update="Properties\Resources.resx">
+      <Generator>MSBuild:Compile</Generator>
+    </EmbeddedResource>
     <None Remove="Resources\dbconfig-doubledb.cfg" />
     <None Remove="Resources\serialized_multidb_json.txt" />
     <None Remove="Resources\serialized_multidb_json_withtag_json.txt" />

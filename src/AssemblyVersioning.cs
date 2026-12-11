@@ -24,5 +24,5 @@
 //   2) Update the installer version to match the AssemblyVersion below.
 //   These can be found in SqlBuildManager.Setup -> Organize Your Setup -> General Information
 
-[assembly: AssemblyVersion("16.1.3")]
-[assembly: AssemblyFileVersion("16.1.3")]
+[assembly: AssemblyVersion("16.2.0")]
+[assembly: AssemblyFileVersion("16.2.0")]

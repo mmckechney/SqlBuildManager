@@ -1,5 +1,16 @@
 # SQL Build Manager Change Log
 
+### [Version 16.2.0]
+- *UPDATED:* Bounded multi-database query concurrency to prevent unbounded connection fan-out. Threaded queries honor the configured concurrency limit; other query collectors default to 16 concurrent databases.
+- *FIXED:* Query collection now awaits all database tasks and reports progress as each completes, including faulted tasks, instead of polling task status.
+- *FIXED:* Kubernetes monitoring respects the polling delay while pods are creating or their status is unknown, avoiding a tight loop repeatedly invoking `kubectl`.
+- *FIXED:* All application, library, and test projects now generate resource accessors through MSBuild under `obj` instead of retaining checked-in designers or using legacy Visual Studio custom tools, preventing IDE regeneration from clearing resource properties.
+- *UPDATED:* Added resource-generation regression checks to CI, covering consistent project configuration, public/internal accessor visibility, empty resource files, linked resource values, incremental builds, and recovery of missing generated files during normal and design-time builds.
+- *UPDATED:* Reused Blob Storage service and container clients with endpoint- and credential-aware cache keys, shared concurrent container initialization, and cache eviction after initialization failures or container deletion. Blob existence checks now enumerate asynchronously without creating missing containers.
+- *UPDATED:* Removed blocking waits from Azure Batch task monitoring, threaded queue initialization, and Relay log consolidation paths.
+- *UPDATED:* Reduced memory use and repeated work through streamed CSV result merging and database configuration reads, hash-based duplicate tracking, reusable regular expressions, and deferred event-log formatting.
+- *UPDATED:* Added regression coverage for query concurrency, fault progress, storage caching, and streamed output; stabilized threaded concurrency and log assertions across SQL Server, PostgreSQL, and MySQL tests.
+
 ### [Version 16.1.3]
 - *FIXED:* Corrects issue [CleanDacPacScript silently removes required schema operations when DacFx emits repeated database-context markers](https://github.com/mmckechney/SqlBuildManager/issues/640)
 
