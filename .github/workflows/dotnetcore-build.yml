@@ -56,6 +56,10 @@ jobs:
     - name: Run SqlBuildManager.SqlBuild.UnitTest
       run: dotnet test ./src/SqlBuildManager.SqlBuild.UnitTest/SqlBuildManager.SqlBuild.UnitTest.csproj --configuration Release --no-restore
 
+    - name: Verify resource accessor generation
+      shell: pwsh
+      run: .\scripts\tests\Test-ResourceGeneration.ps1
+
     # Pubish
     - name: Publish the Windows CLI app 
       run: dotnet publish ./src/SqlBuildManager.Console/sbm.csproj -r win-x64 --configuration Release -f ${{ env.DOTNET_VERSION }} --self-contained

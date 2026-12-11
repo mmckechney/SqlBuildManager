@@ -234,9 +234,8 @@ namespace SqlBuildManager.SqlBuild
         {
             string tmp;
             string fileName;
-            Regex regNewLine = new Regex("\r\n", RegexOptions.Compiled);
             Regex regDupeSpaces = new Regex(" {2,}", RegexOptions.Compiled);
-            var invalidChars = Path.GetInvalidFileNameChars();
+            var invalidChars = new HashSet<char>("<>:\"|?*\\/".ToCharArray());
             int counter = 0;
 
 
@@ -252,8 +251,14 @@ namespace SqlBuildManager.SqlBuild
                 counter++;
 
                 //Clean up to make a "nicer" file name
-                tmp = regNewLine.Replace(script, " ", 1);
-                tmp = new string(tmp.Where(x => !invalidChars.Contains(x)).ToArray()).Replace(";", "").Replace("SET XACT_ABORT ON", "").Trim();
+                tmp = new string(script
+                    .Replace('\r', ' ')
+                    .Replace('\n', ' ')
+                    .Where(x => x >= 32 && !invalidChars.Contains(x))
+                    .ToArray())
+                    .Replace(";", "")
+                    .Replace("SET XACT_ABORT ON", "")
+                    .Trim();
                 tmp = counter.ToString().PadLeft(4, '0') + "_" + ((tmp.Length > 50) ? tmp.Substring(0, 50) : tmp);
                 if (tmp.IndexOf('(') > -1)
                 {
@@ -271,15 +276,15 @@ namespace SqlBuildManager.SqlBuild
         }
 
         /// <summary>
-        /// Removes supported DacFx scaffolding without discarding deployment statements.
-        /// Scripts requiring a different database context cannot be packaged.
+        /// Removes supported DacFx scaffolding and master-targeted sections, preserving target deployment statements.
+        /// Scripts requiring any other database context cannot be packaged.
         /// </summary>
         /// <param name="dacPacGeneratedScript"></param>
         /// <param name="cleanedScript"></param>
         /// <returns></returns>
         internal static DacpacDeltasStatus CleanDacPacScript(string dacPacGeneratedScript, out string cleanedScript)
         {
-            var status = DacPacScriptCleaner.Clean(dacPacGeneratedScript, out cleanedScript, out var error);
+            var status = DacPacScriptCleaner.Clean(dacPacGeneratedScript, out cleanedScript, out var error, log);
             if (status == DacpacDeltasStatus.Failure)
                 log.LogError("Unable to clean DacFx deployment script: {Reason}", error);
             else

@@ -97,9 +97,10 @@ namespace SqlBuildManager.SqlBuild.MultiDb
         public List<string> GetOverrideDatabaseNameList()
         {
             List<string> dbList = new List<string>();
+            HashSet<string> seen = new HashSet<string>();
             foreach (DatabaseOverride ovr in this)
             {
-                if (!dbList.Contains(ovr.OverrideDbTarget))
+                if (seen.Add(ovr.OverrideDbTarget))
                 {
                     dbList.Add(ovr.OverrideDbTarget);
                 }

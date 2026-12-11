@@ -207,8 +207,9 @@ namespace SqlBuildManager.SqlBuild
                     throw new InvalidDataException("SBM script references must use the flattened package file name.");
             await SqlSyncBuildDataXmlSerializer.SaveAsync(PackagePath.Resolve(projFilePath, XmlFileNames.MainProjectFile), model);
 
+            var seenFiles = new HashSet<string?>();
             for (int i = 0; i < model.Script.Count; i++)
-                if (!alFiles.Contains(model.Script[i].FileName))
+                if (seenFiles.Add(model.Script[i].FileName))
                     alFiles.Add(model.Script[i].FileName);
 
             alFiles.Add(XmlFileNames.MainProjectFile);

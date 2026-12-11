@@ -3,6 +3,9 @@
     <TargetFrameworks>net11.0</TargetFrameworks>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Update="Properties\Resources.resx">
+      <Generator>MSBuild:Compile</Generator>
+    </EmbeddedResource>
     <EmbeddedResource Include="Hash\Xml\DatabaseDiff_Summary.xslt" />
   </ItemGroup>
   <ItemGroup>

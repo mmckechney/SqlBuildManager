@@ -213,7 +213,7 @@ namespace SqlBuildManager.Console.ContainerShared
                 }
             }
 
-            if (StorageManager.StorageContainerHasExistingFiles(cmdLine.ConnectionArgs.StorageAccountName, cmdLine.ConnectionArgs.StorageAccountKey, cmdLine.JobName))
+            if (await StorageManager.StorageContainerHasExistingFiles(cmdLine.ConnectionArgs.StorageAccountName, cmdLine.ConnectionArgs.StorageAccountKey, cmdLine.JobName))
             {
                 if (!force)
                 {
@@ -266,7 +266,7 @@ namespace SqlBuildManager.Console.ContainerShared
             }
 
 
-            if (StorageManager.StorageContainerHasExistingFiles(cmdLine.ConnectionArgs.StorageAccountName, cmdLine.ConnectionArgs.StorageAccountKey, cmdLine.JobName))
+            if (await StorageManager.StorageContainerHasExistingFiles(cmdLine.ConnectionArgs.StorageAccountName, cmdLine.ConnectionArgs.StorageAccountKey, cmdLine.JobName))
             {
                 if (!force)
                 {

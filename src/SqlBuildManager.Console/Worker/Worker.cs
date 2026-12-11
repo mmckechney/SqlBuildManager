@@ -727,13 +727,13 @@ namespace SqlBuildManager.Console
         }
         #endregion 
         
-        private static void ConsolidateRuntimeLogFiles(CommandLineArgs cmdLine)
+        private static async Task ConsolidateRuntimeLogFiles(CommandLineArgs cmdLine)
         {
             //Batch jobs have their own consolidation....
             if (cmdLine.BatchArgs == null || string.IsNullOrWhiteSpace(cmdLine.BatchArgs.BatchPoolName))
             {
                 log.LogInformation("Consolidating log files");
-                StorageManager.ConsolidateLogFiles(cmdLine.ConnectionArgs.StorageAccountName, cmdLine.ConnectionArgs.StorageAccountKey, cmdLine.JobName, new List<string>());
+                await StorageManager.ConsolidateLogFiles(cmdLine.ConnectionArgs.StorageAccountName, cmdLine.ConnectionArgs.StorageAccountKey, cmdLine.JobName, new List<string>()).ConfigureAwait(false);
                 log.LogInformation($"The consolidated log files can be found in the Azure storage account '{cmdLine.ConnectionArgs.StorageAccountName}' in blob container '{cmdLine.JobName}'");
                 log.LogInformation("You can download \"Azure Storage Explorer\" from here: https://azure.microsoft.com/en-us/features/storage-explorer/");
             }

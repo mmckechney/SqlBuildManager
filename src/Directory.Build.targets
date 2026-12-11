@@ -3,4 +3,18 @@
   <PropertyGroup Condition="$(MSBuildProjectName.Contains('Test'))">
     <NoWarn>$(NoWarn);MSTEST0005;MSTEST0032</NoWarn>
   </PropertyGroup>
+  <!-- Generate accessors in build output, not through an IDE custom tool that overwrites tracked source. -->
+  <ItemGroup>
+    <_BuildGeneratedResource Include="@(EmbeddedResource->WithMetadataValue('Generator', 'MSBuild:Compile'))" />
+    <EmbeddedResource Update="@(_BuildGeneratedResource)">
+      <StronglyTypedLanguage>C#</StronglyTypedLanguage>
+      <StronglyTypedClassName>Resources</StronglyTypedClassName>
+      <StronglyTypedNamespace>$(RootNamespace).Properties</StronglyTypedNamespace>
+      <StronglyTypedFileName>$(IntermediateOutputPath)Resources.Designer.cs</StronglyTypedFileName>
+    </EmbeddedResource>
+  </ItemGroup>
+  <Target Name="GenerateResourceAccessorsForDesignTimeBuild"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="PrepareResources"
+          Condition="'$(DesignTimeBuild)' == 'true' and '@(_BuildGeneratedResource)' != ''" />
 </Project>

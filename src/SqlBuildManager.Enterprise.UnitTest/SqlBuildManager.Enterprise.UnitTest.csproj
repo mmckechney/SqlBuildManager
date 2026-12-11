@@ -9,6 +9,9 @@
     <Compile Include="..\AssemblyVersioning.cs" Link="Properties\AssemblyVersioning.cs" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Update="Properties\Resources.resx">
+      <Generator>MSBuild:Compile</Generator>
+    </EmbeddedResource>
     <EmbeddedResource Include="Resources\DefaultScriptRegistry.txt" />
     <EmbeddedResource Include="Resources\DefaultScriptRegistryWithToken.txt" />
     <EmbeddedResource Include="Resources\EnterpriseConfig.txt" />

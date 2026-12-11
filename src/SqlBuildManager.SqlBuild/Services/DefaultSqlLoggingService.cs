@@ -206,8 +206,9 @@ namespace SqlBuildManager.SqlBuild.Services
             if (runnerProperties.LogToDatabaseName.Length > 0 && committedScripts.Count > 0)
             {
                 List<string> servers = new List<string>();
+                HashSet<string> seenServers = new HashSet<string>();
                 for (int i = 0; i < committedScripts.Count; i++)
-                    if (!servers.Contains(committedScripts[i].ServerName))
+                    if (seenServers.Add(committedScripts[i].ServerName))
                         servers.Add(committedScripts[i].ServerName);
 
                 for (int i = 0; i < servers.Count; i++)
