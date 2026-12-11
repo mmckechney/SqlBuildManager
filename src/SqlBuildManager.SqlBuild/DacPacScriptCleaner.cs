@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 using System;
 using System.Collections.Generic;
@@ -12,12 +13,13 @@ namespace SqlBuildManager.SqlBuild
     {
         private const string ContextPrefix = "Please run the below section of statements against";
         private const string TargetContext = ContextPrefix + " the database name that the above [$(DatabaseName)] variable is assigned to.";
+        private const string MasterContext = ContextPrefix + " 'master' database.";
         private const string PostDeployment = "Post-Deployment Script Template";
         private static readonly Regex SetVariable = new Regex(
             "^:setvar\\s+(DatabaseName|DefaultFilePrefix|DefaultDataPath|DefaultLogPath|__IsSqlCmdEnabled)\\s+\"(?:[^\"]|\"\")*\"\\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        internal static DacpacDeltasStatus Clean(string script, out string cleaned, out string error)
+        internal static DacpacDeltasStatus Clean(string script, out string cleaned, out string error, ILogger? log = null)
         {
             cleaned = string.Empty;
             error = string.Empty;
@@ -60,7 +62,8 @@ namespace SqlBuildManager.SqlBuild
                 return Fail(errors.Count == 0 ? 1 : errors[0].Line, "Malformed or unsupported DacFx SQL", out error);
 
             var statements = parsed.Batches.SelectMany(b => b.Statements).ToList();
-            int postDeployment = int.MaxValue;
+            var contexts = new List<(int Start, int Line, bool Master)>();
+            var postDeploymentOffsets = new List<int>();
             int statementIndex = 0;
             foreach (var token in tokens.Where(t => t.TokenType == TSqlTokenType.MultilineComment))
             {
@@ -73,15 +76,46 @@ namespace SqlBuildManager.SqlBuild
                 var comment = token.Text.Substring(2, token.Text.Length - 4).Trim();
                 if (comment.StartsWith(ContextPrefix, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!string.Equals(comment, TargetContext, StringComparison.OrdinalIgnoreCase))
+                    bool master = string.Equals(comment, MasterContext, StringComparison.OrdinalIgnoreCase);
+                    if (!master && !string.Equals(comment, TargetContext, StringComparison.OrdinalIgnoreCase))
                         return Fail(token.Line, "Unsupported database context; only the target database is supported", out error);
+                    contexts.Add((token.Offset, token.Line, master));
                     removals.Add((token.Offset, token.Text.Length));
                 }
                 else if (comment.StartsWith(PostDeployment, StringComparison.Ordinal))
                 {
-                    postDeployment = Math.Min(postDeployment, token.Offset);
+                    postDeploymentOffsets.Add(token.Offset);
                 }
             }
+
+            foreach (var use in statements.OfType<UseStatement>())
+            {
+                bool master = string.Equals(use.DatabaseName.Value, "master", StringComparison.OrdinalIgnoreCase);
+                if (!master && use.DatabaseName.Value != "$(DatabaseName)")
+                    return Fail(use.StartLine, "Unsupported USE statement; only the target database is supported", out error);
+                contexts.Add((use.StartOffset, use.StartLine, master));
+            }
+
+            var masterRemovals = new List<(int Start, int Length, int Line)>();
+            (int Start, int Line)? masterStart = null;
+            foreach (var contextChange in contexts.OrderBy(c => c.Start))
+            {
+                if (contextChange.Master)
+                {
+                    masterStart ??= (contextChange.Start, contextChange.Line);
+                }
+                else if (masterStart is { } start)
+                {
+                    masterRemovals.Add((start.Start, contextChange.Start - start.Start, start.Line));
+                    masterStart = null;
+                }
+            }
+            if (masterStart is { } trailing)
+                masterRemovals.Add((trailing.Start, script.Length - trailing.Start, trailing.Line));
+            removals.AddRange(masterRemovals.Select(r => (r.Start, r.Length)));
+            int postDeployment = postDeploymentOffsets
+                .Where(offset => !masterRemovals.Any(r => offset >= r.Start && offset < r.Start + r.Length))
+                .DefaultIfEmpty(int.MaxValue).Min();
 
             bool header = true;
             int bodyStart = script.Length;
@@ -89,10 +123,12 @@ namespace SqlBuildManager.SqlBuild
             var allowedContext = new HashSet<TSqlFragment>();
             foreach (var statement in statements)
             {
-                if (statement is UseStatement use)
+                if (masterRemovals.Any(r => statement.StartOffset >= r.Start && statement.StartOffset < r.Start + r.Length))
                 {
-                    if (use.DatabaseName.Value != "$(DatabaseName)")
-                        return Fail(use.StartLine, "Unsupported USE statement; only the target database is supported", out error);
+                    allowedContext.Add(statement);
+                }
+                else if (statement is UseStatement use)
+                {
                     allowedContext.Add(use);
                     removals.Add((use.StartOffset, use.FragmentLength));
                 }
@@ -109,7 +145,8 @@ namespace SqlBuildManager.SqlBuild
                 }
             }
 
-            var lateDirective = directives.FirstOrDefault(d => d.Offset > bodyStart);
+            var lateDirective = directives.FirstOrDefault(d => d.Offset > bodyStart &&
+                !masterRemovals.Any(r => d.Offset >= r.Start && d.Offset < r.Start + r.Length));
             if (lateDirective != null)
                 return Fail(lateDirective.Line, "SQLCMD setup is only supported in the deployment header", out error);
 
@@ -154,6 +191,11 @@ namespace SqlBuildManager.SqlBuild
             foreach (var removal in mergedRemovals.AsEnumerable().Reverse())
                 output.Remove(removal.Start, removal.Length);
             cleaned = output.ToString().Trim();
+
+            foreach (var removal in masterRemovals)
+                log?.LogInformation(
+                    "Removed master-targeted DacFx script section starting at line {Line} ({Length} characters). Script contents redacted.",
+                    removal.Line, removal.Length);
 
             if (retained.Any(s => s is not PrintStatement && s.StartOffset < postDeployment))
                 return DacpacDeltasStatus.Success;
