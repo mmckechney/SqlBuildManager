@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.SqlServer.Dac;
 using Microsoft.SqlServer.Dac.Model;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Moq;
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -54,14 +56,15 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         [TestMethod]
         [DataRow("\r\n")]
         [DataRow("\n")]
-        public void Clean_MixedContext_RejectsEntireDeployment(string newline)
+        public void Clean_MixedContext_RemovesMasterSectionAndPreservesTargetOperations(string newline)
         {
-            var raw = Upgrade(newline).Replace(DropUnique, Master + newline + "CREATE LOGIN [ExampleLogin] WITH PASSWORD = 'not-a-real-password';");
-            AssertFailure(raw, "context");
+            string master = Master + newline + "CREATE LOGIN [ExampleLogin] WITH PASSWORD = 'not-a-real-password';";
+            var raw = Upgrade(newline).Replace(DropUnique, master);
+            Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
+            Assert.AreEqual(Upgrade(newline).Replace(Target, "").Replace(DropUnique + newline + "GO" + newline, "").Trim(), cleaned);
         }
 
         [TestMethod]
-        [DataRow("USE master;")]
         [DataRow("USE [other];")]
         [DataRow("IF 1 = 1 BEGIN USE [$(DatabaseName)]; END")]
         [DataRow("CREATE LOGIN [ExampleLogin] WITH PASSWORD = 'not-a-real-password';")]
@@ -79,10 +82,91 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         [TestMethod]
         public void Clean_NonTargetMarkers_AreRejectedAtEveryPosition()
         {
-            AssertFailure(Master + "\n" + Upgrade(), "context");
-            AssertFailure(Upgrade() + "\n" + Master, "context");
-            AssertFailure(Master, "context");
-            AssertFailure(Target.Replace("the database name", "an unknown database name") + "\n" + DropDefault, "context");
+            string unknown = Target.Replace("the database name", "an unknown database name");
+            AssertFailure(unknown + "\n" + Upgrade(), "context");
+            AssertFailure(Upgrade() + "\n" + unknown, "context");
+            AssertFailure(unknown, "context");
+        }
+
+        [TestMethod]
+        [DataRow("USE master;", "USE [$(DatabaseName)];", "\n")]
+        [DataRow("use [MaStEr];", "USE [$(DatabaseName)];", "\r\n")]
+        [DataRow(Master, Target, "\n")]
+        [DataRow(Master + "\nUSE [master];", Target + "\nUSE [$(DatabaseName)];", "\r\n")]
+        [DataRow("USE master;", Target, "\n")]
+        [DataRow(Master, "USE [$(DatabaseName)];", "\n")]
+        public void Clean_MasterContext_RemovesAllBatchesUntilTargetResumes(string master, string target, string newline)
+        {
+            string removed = """
+                -- secret comment
+                CREATE LOGIN [ExampleLogin] WITH PASSWORD = N'not-a-real-password';
+                GO
+                PRINT N'$(Unknown)';
+                GO
+                IF 1 = 1 BEGIN ALTER LOGIN [ExampleLogin] DISABLE; END
+                GO
+                """;
+            string raw = string.Join(newline, DropDefault, "GO", master, "GO", removed.ReplaceLineEndings(newline),
+                target, "GO", AlterColumn, "GO", master, "GO", removed.ReplaceLineEndings(newline));
+
+            Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
+            string retainedContext = target.Replace(Target, "").Replace("USE [$(DatabaseName)];", "");
+            Assert.AreEqual(string.Join(newline, DropDefault, "GO", retainedContext, "GO", AlterColumn, "GO"), cleaned);
+        }
+
+        [TestMethod]
+        [DataRow("USE master;")]
+        [DataRow(Master)]
+        [DataRow("USE [master];\nGO\nCREATE LOGIN [ExampleLogin] WITH PASSWORD = 'not-a-real-password';")]
+        [DataRow(Master + "\n/* Post-Deployment Script Template */\nPRINT N'secret';")]
+        public void Clean_OnlyMasterContext_ReturnsInSync(string raw)
+        {
+            Assert.AreEqual(DacpacDeltasStatus.InSync, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
+            Assert.AreEqual("", cleaned);
+        }
+
+        [TestMethod]
+        public void Clean_RemovedPostDeploymentMarker_DoesNotHideTargetSchemaChanges()
+        {
+            string raw = Master + "\n/* Post-Deployment Script Template */\nPRINT N'secret';\nGO\n" + Upgrade();
+            Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
+            Assert.AreEqual(Upgrade().Replace(Target, "").Trim(), cleaned);
+        }
+
+        [TestMethod]
+        public void Clean_MasterSections_DoNotWeakenValidationOfRetainedSql()
+        {
+            AssertFailure("USE master;\nGO\nUSE [other];", "USE");
+            AssertFailure(Master + "\n" + Target + "\nCREATE LOGIN [ExampleLogin] WITH PASSWORD = 'secret';", "operation");
+            AssertFailure("USE master;\nGO\nUSE [$(DatabaseName)];\nSELECT N'$(Unknown)';", "variable");
+            AssertFailure(Master + "\n" + Target + "\nIF 1 = 1 BEGIN USE master; END", "operation");
+        }
+
+        [TestMethod]
+        public void Clean_MasterRemoval_LogsInformationWithoutSensitiveSql()
+        {
+            var logger = new Mock<ILogger>();
+            string raw = """
+                USE master;
+                GO
+                -- sensitive comment
+                CREATE LOGIN [SensitiveLogin] WITH PASSWORD = N'escaped''password';
+                GO
+                EXEC(N'connection string with secrets');
+                GO
+                """ + "\n" + Upgrade();
+
+            Assert.AreEqual(DacpacDeltasStatus.Success, DacPacScriptCleaner.Clean(raw, out _, out var error, logger.Object));
+            Assert.AreEqual("", error);
+            var entry = logger.Invocations.Single(i => i.Method.Name == nameof(ILogger.Log));
+            Assert.AreEqual(LogLevel.Information, entry.Arguments[0]);
+            string? message = entry.Arguments[2]?.ToString();
+            Assert.IsNotNull(message);
+            Assert.Contains("master", message);
+            Assert.Contains("line 1", message);
+            Assert.Contains("redacted", message);
+            foreach (string sensitive in new[] { "sensitive comment", "SensitiveLogin", "escaped", "password", "connection string", "secrets" })
+                Assert.DoesNotContain(sensitive, message);
         }
 
         [TestMethod]
@@ -281,6 +365,25 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Package_MasterSections_AreNotIncludedInDeployment(bool batchScripts)
+        {
+            string master = Master + "\nUSE master;\nGO\nCREATE LOGIN [ExampleLogin] WITH PASSWORD = 'secret';\nGO\n";
+            string raw = master + Upgrade() + "\n" + master;
+            var result = await DacPacHelper.CreateSbmFromDacPacScriptAsync(
+                raw, Path.Combine(directory, "upgrade"), batchScripts, "", 30);
+
+            Assert.AreEqual(DacpacDeltasStatus.Success, result.status);
+            await AssertPackagedUpgrade(result.buildPackageName);
+            using var archive = ZipFile.OpenRead(result.buildPackageName);
+            string sql = ReadSql(archive);
+            Assert.DoesNotContain("master", sql);
+            Assert.DoesNotContain("ExampleLogin", sql);
+            Assert.DoesNotContain("secret", sql);
+        }
+
+        [TestMethod]
         public void BatchAndSaveScripts_PortableFileNames_AreSafeAcrossPlatforms()
         {
             Directory.CreateDirectory(directory);
@@ -309,7 +412,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             File.WriteAllText(package, "existing package");
             File.WriteAllText(sql, "existing SQL");
             File.WriteAllText(unrelated, "unrelated");
-            foreach (var raw in new[] { Upgrade() + "\n" + Master, Upgrade() + "\nUSE master;", "ALTER TABLE" })
+            foreach (var raw in new[] { Upgrade() + "\nUSE [other];", Upgrade() + "\nCREATE LOGIN [ExampleLogin] WITH PASSWORD = 'secret';", "ALTER TABLE" })
             {
                 var result = await DacPacHelper.CreateSbmFromDacPacScriptAsync(
                     raw, Path.Combine(directory, "upgrade"), batchScripts, "revision", 30);
@@ -328,7 +431,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         public async Task Package_Failure_DoesNotCreateOutputDirectory(bool batchScripts)
         {
             var result = await DacPacHelper.CreateSbmFromDacPacScriptAsync(
-                Upgrade() + "\n" + Master, Path.Combine(directory, "upgrade"), batchScripts, "revision", 30);
+                Upgrade() + "\nUSE [other];", Path.Combine(directory, "upgrade"), batchScripts, "revision", 30);
             Assert.AreEqual(DacpacDeltasStatus.Failure, result.status);
             Assert.AreEqual("", result.buildPackageName);
             Assert.IsFalse(Directory.Exists(directory));
@@ -339,6 +442,8 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         [DataRow(true, "PRINT N'Nothing to do';", DacpacDeltasStatus.InSync)]
         [DataRow(false, "/* Post-Deployment Script Template */\nINSERT INTO dbo.Example VALUES (1);", DacpacDeltasStatus.OnlyPostDeployment)]
         [DataRow(true, "/* Post-Deployment Script Template */\nINSERT INTO dbo.Example VALUES (1);", DacpacDeltasStatus.OnlyPostDeployment)]
+        [DataRow(false, "USE master;\nGO\nCREATE LOGIN [ExampleLogin] WITH PASSWORD = 'secret';", DacpacDeltasStatus.InSync)]
+        [DataRow(true, "USE master;\nGO\nCREATE LOGIN [ExampleLogin] WITH PASSWORD = 'secret';", DacpacDeltasStatus.InSync)]
         public async Task Package_NoSchemaChanges_ReturnsStatusWithoutWritingFiles(bool batchScripts, string raw, DacpacDeltasStatus expected)
         {
             var result = await DacPacHelper.CreateSbmFromDacPacScriptAsync(

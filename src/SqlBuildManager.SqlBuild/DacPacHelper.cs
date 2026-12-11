@@ -276,15 +276,15 @@ namespace SqlBuildManager.SqlBuild
         }
 
         /// <summary>
-        /// Removes supported DacFx scaffolding without discarding deployment statements.
-        /// Scripts requiring a different database context cannot be packaged.
+        /// Removes supported DacFx scaffolding and master-targeted sections, preserving target deployment statements.
+        /// Scripts requiring any other database context cannot be packaged.
         /// </summary>
         /// <param name="dacPacGeneratedScript"></param>
         /// <param name="cleanedScript"></param>
         /// <returns></returns>
         internal static DacpacDeltasStatus CleanDacPacScript(string dacPacGeneratedScript, out string cleanedScript)
         {
-            var status = DacPacScriptCleaner.Clean(dacPacGeneratedScript, out cleanedScript, out var error);
+            var status = DacPacScriptCleaner.Clean(dacPacGeneratedScript, out cleanedScript, out var error, log);
             if (status == DacpacDeltasStatus.Failure)
                 log.LogError("Unable to clean DacFx deployment script: {Reason}", error);
             else

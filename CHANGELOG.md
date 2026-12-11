@@ -11,6 +11,10 @@
 - *UPDATED:* Reduced memory use and repeated work through streamed CSV result merging and database configuration reads, hash-based duplicate tracking, reusable regular expressions, and deferred event-log formatting.
 - *UPDATED:* Added regression coverage for query concurrency, fault progress, storage caching, and streamed output; stabilized threaded concurrency and log assertions across SQL Server, PostgreSQL, and MySQL tests.
 
+### [Version 16.1.4]
+- *FIXED:* DACPAC cleanup removes `USE master` statements and master-targeted script sections instead of rejecting the deployment, preserving target-database operations when the target context resumes.
+- *UPDATED:* Removed master-targeted sections are recorded at Information level in console/log output with their source line and size. SQL contents are fully redacted to protect passwords and other sensitive data.
+
 ### [Version 16.1.3]
 - *FIXED:* Corrects issue [CleanDacPacScript silently removes required schema operations when DacFx emits repeated database-context markers](https://github.com/mmckechney/SqlBuildManager/issues/640)
 
