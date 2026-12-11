@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS restore
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute AS restore
 WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props ./
@@ -25,11 +25,11 @@ FROM restore AS publish
 COPY . .
 RUN dotnet publish SqlBuildManager.Console/sbm.csproj \
     --configuration Release \
-    --framework net10.0 \
+    --framework net11.0 \
     --no-restore \
     --output /app/publish
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0-noble AS final
+FROM mcr.microsoft.com/dotnet/runtime:11.0-resolute AS final
 ARG SBM_BUILD_REVISION=unknown
 LABEL org.opencontainers.image.revision=$SBM_BUILD_REVISION
 ENV SBM_BUILD_REVISION=$SBM_BUILD_REVISION

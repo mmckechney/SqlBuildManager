@@ -15,7 +15,6 @@ using Azure.ResourceManager.AppContainers.Models;
 using Azure.ResourceManager;
 using Azure.ResourceManager.Resources;
 using Azure.ResourceManager.Models;
-using Microsoft.IdentityModel.Tokens;
 using System.Collections.Generic;
 using Azure.Core;
 using System.Net.Sockets;

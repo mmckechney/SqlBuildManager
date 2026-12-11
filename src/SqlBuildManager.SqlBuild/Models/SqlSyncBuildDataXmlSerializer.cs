@@ -6,7 +6,6 @@ using System.Linq;
 using System.Xml;
 using System.IO.Compression;
 using System.Xml.Linq;
-using Microsoft.IdentityModel.Tokens;
 using Microsoft.Identity.Client;
 using System.Threading;
 using System.Threading.Tasks;

@@ -273,6 +273,21 @@ namespace SqlBuildManager.SqlBuild.UnitTest.MultiDb
         }
 
         [TestMethod]
+        public void DbOverrides_GetOverrideDatabaseNameList_PreservesCaseSensitiveDistinctness()
+        {
+            var overrides = new DbOverrides
+            {
+                new DatabaseOverride("Server1", "Default1", "Target"),
+                new DatabaseOverride("Server1", "Default2", "target"),
+                new DatabaseOverride("Server1", "Default3", "Target")
+            };
+
+            var result = overrides.GetOverrideDatabaseNameList();
+            Assert.AreEqual(2, result.Count);
+            CollectionAssert.AreEquivalent(new[] { "Target", "target" }, result);
+        }
+
+        [TestMethod]
         public void DbOverrides_Equals_ReturnsTrueForSameData()
         {
             var ovr1 = new DbOverrides

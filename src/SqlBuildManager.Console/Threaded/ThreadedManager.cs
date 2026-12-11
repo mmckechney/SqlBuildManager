@@ -170,10 +170,8 @@ namespace SqlBuildManager.Console.Threaded
 
                     var concurrencyBuckets = Concurrency.ConcurrencyByType(multiData, concurrency, concurrencyType);
                     targetTotal = concurrencyBuckets.Sum(c => c.Count());
-                    foreach (var bucket in concurrencyBuckets)
-                    {
-                        tasks.Add(ProcessConcurrencyBucketAsync(bucket, forceCustomDacpac, cancellationToken));
-                    }
+                    StartConcurrencyBuckets(tasks, concurrencyBuckets,
+                        bucket => ProcessConcurrencyBucketAsync(bucket, forceCustomDacpac, cancellationToken));
                 }
                 catch (Exception exe)
                 {
@@ -219,7 +217,7 @@ namespace SqlBuildManager.Console.Threaded
         }
         private async Task<int> ExecuteFromQueueAsync(CommandLineArgs cmdLine, string buildRequestedBy, string storageContainerName, CancellationToken cancellationToken = default)
         {
-            qManager = new Queue.QueueManager(cmdLine.ConnectionArgs.ServiceBusTopicConnectionString, cmdLine.BatchArgs.BatchJobName, cmdLine.ConcurrencyType);
+            qManager = await Queue.QueueManager.CreateAsync(cmdLine.ConnectionArgs.ServiceBusTopicConnectionString, cmdLine.BatchArgs.BatchJobName, cmdLine.ConcurrencyType);
             bool messagesSinceLastLoop = true;
             int noMessagesCounter = 0;
             while (!cancellationToken.IsCancellationRequested)
@@ -390,6 +388,15 @@ namespace SqlBuildManager.Console.Threaded
             }
             return 0;
 
+        }
+
+        internal static void StartConcurrencyBuckets(
+            List<Task<int>> tasks,
+            IEnumerable<IEnumerable<(string, List<DatabaseOverride>)>> buckets,
+            Func<IEnumerable<(string, List<DatabaseOverride>)>, Task<int>> startBucket)
+        {
+            foreach (var bucket in buckets)
+                tasks.Add(startBucket(bucket));
         }
 
         private async Task<int> ProcessConcurrencyBucketAsync(IEnumerable<(string, List<DatabaseOverride>)> bucket, bool forceCustomDacpac, CancellationToken cancellationToken = default)

@@ -10,7 +10,7 @@ on:
       - master
 
 env:
-  DOTNET_VERSION: 'net10.0'
+  DOTNET_VERSION: 'net11.0'
   DOTNET_FRAMEWORK_VERSION: '10.x'  
 
 jobs:
@@ -55,6 +55,10 @@ jobs:
 
     - name: Run SqlBuildManager.SqlBuild.UnitTest
       run: dotnet test ./src/SqlBuildManager.SqlBuild.UnitTest/SqlBuildManager.SqlBuild.UnitTest.csproj --configuration Release --no-restore
+
+    - name: Verify resource accessor generation
+      shell: pwsh
+      run: .\scripts\tests\Test-ResourceGeneration.ps1
 
     # Pubish
     - name: Publish the Windows CLI app 

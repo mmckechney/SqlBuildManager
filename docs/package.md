@@ -121,8 +121,8 @@ dotnet test .\src\SqlBuildManager.SqlBuild.UnitTest\SqlBuildManager.SqlBuild.Uni
 dotnet test .\src\SqlBuildManager.Console.UnitTest\SqlBuildManager.Console.UnitTest.csproj --filter "FullyQualifiedName~ThreadedPackageValidationTest|FullyQualifiedName~UnpackPackageTest"
 dotnet test .\src\SqlBuildManager.Console.UnitTest\SqlBuildManager.Console.UnitTest.csproj --filter FullyQualifiedName~SharedPackagePersistenceTest
 dotnet test .\src\SqlBuildManager.SqlBuild.UnitTest\SqlBuildManager.SqlBuild.UnitTest.csproj --filter FullyQualifiedName~SqlBuildRunnerPersistenceTests
-dotnet build .\src\SqlBuildManager.Console\sbm.csproj --configuration Release -f net10.0
-pwsh .\scripts\tests\Test-PackageContainment.ps1 -SbmPath .\src\SqlBuildManager.Console\bin\Release\net10.0\sbm.dll
+dotnet build .\src\SqlBuildManager.Console\sbm.csproj --configuration Release -f net11.0
+pwsh .\scripts\tests\Test-PackageContainment.ps1 -SbmPath .\src\SqlBuildManager.Console\bin\Release\net11.0\sbm.dll
 ```
 
 The integration harness starts real CLI processes and checks successful creation, listing,

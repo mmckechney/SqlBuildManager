@@ -190,8 +190,8 @@ namespace SqlBuildManager.Console.Threaded
             var serverCount = multiData.Select(m => m.ServerName).Distinct().Count();
             var dbCount = multiData.Sum(d => d.Overrides.Count);
 
-            log.LogInformation($"Running query across {serverCount} servers and {dbCount} databases...");
-            bool success = collector.GetQueryResults(cmdLine.OutputFile.FullName, ReportType.CSV, query, cmdLine.DefaultScriptTimeout);
+            log.LogInformation($"Running query across {serverCount} servers and {dbCount} databases with a max concurrency of {cmdLine.Concurrency}...");
+            bool success = collector.GetQueryResults(cmdLine.OutputFile.FullName, ReportType.CSV, query, cmdLine.DefaultScriptTimeout, cmdLine.Concurrency);
 
             if (!String.IsNullOrEmpty(cmdLine.BatchArgs.OutputContainerSasUrl))
             {

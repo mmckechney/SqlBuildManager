@@ -1,5 +1,23 @@
 # SQL Build Manager Change Log
 
+### [Version 16.2.1](https://github.com/mmckechney/SqlBuildManager/releases/tag/v16.2.1)
+- *FIXED:* DACPAC deployment-script cleanup preserves schema operations and their ordering across repeated target-database context markers. Master-targeted sections are removed with redacted diagnostics; unsupported operations or database contexts and unresolved SQLCMD directives or variables in retained deployment SQL are rejected before update scripts or packages are written.
+- *UPDATED:* Upgraded projects, CI builds, and Linux production/test container images to .NET 11, including the RelayProxy.
+- *UPDATED:* Refreshed NuGet dependencies and lockfiles, including Microsoft.Data.SqlClient 8.0.0, DacFx 170.6.60, MySqlConnector 3.0.0, Npgsql 11.0.0, System.CommandLine 3.0.1, and Microsoft.Extensions 11.0.1. Removed unnecessary central transitive pins while retaining cryptography security pins.
+- *FIXED:* The NuGet update utility now resolves paths relative to the script, applies coordinated upgrades without intermediate restores, refreshes all lock-file roots, and builds the solution. High and critical vulnerability findings fail restore.
+- *UPDATED:* Changed default Azure Batch and AKS VM sizes to `Standard_D2s_v6` in infrastructure, settings-generation scripts, and test fixtures.
+
+### [Version 16.2.0]
+- *UPDATED:* Bounded multi-database query concurrency to prevent unbounded connection fan-out. Threaded queries honor the configured concurrency limit; other query collectors default to 16 concurrent databases.
+- *FIXED:* Query collection now awaits all database tasks and reports progress as each completes, including faulted tasks, instead of polling task status.
+- *FIXED:* Kubernetes monitoring respects the polling delay while pods are creating or their status is unknown, avoiding a tight loop repeatedly invoking `kubectl`.
+- *FIXED:* All application, library, and test projects now generate resource accessors through MSBuild under `obj` instead of retaining checked-in designers or using legacy Visual Studio custom tools, preventing IDE regeneration from clearing resource properties.
+- *UPDATED:* Added resource-generation regression checks to CI, covering consistent project configuration, public/internal accessor visibility, empty resource files, linked resource values, incremental builds, and recovery of missing generated files during normal and design-time builds.
+- *UPDATED:* Reused Blob Storage service and container clients with endpoint- and credential-aware cache keys, shared concurrent container initialization, and cache eviction after initialization failures or container deletion. Blob existence checks now enumerate asynchronously without creating missing containers.
+- *UPDATED:* Removed blocking waits from Azure Batch task monitoring, threaded queue initialization, and Relay log consolidation paths.
+- *UPDATED:* Reduced memory use and repeated work through streamed CSV result merging and database configuration reads, hash-based duplicate tracking, reusable regular expressions, and deferred event-log formatting.
+- *UPDATED:* Added regression coverage for query concurrency, fault progress, storage caching, and streamed output; stabilized threaded concurrency and log assertions across SQL Server, PostgreSQL, and MySQL tests.
+
 ### [Version 16.1.4]
 - *FIXED:* DACPAC cleanup removes `USE master` statements and master-targeted script sections instead of rejecting the deployment, preserving target-database operations when the target context resumes.
 - *UPDATED:* Removed master-targeted sections are recorded at Information level in console/log output with their source line and size. SQL contents are fully redacted to protect passwords and other sensitive data.
