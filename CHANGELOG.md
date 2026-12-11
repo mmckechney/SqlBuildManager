@@ -1,5 +1,13 @@
 # SQL Build Manager Change Log
 
+### [Version 16.2.1](https://github.com/mmckechney/SqlBuildManager/releases/tag/v16.2.1)
+- *FIXED:* DACPAC deployment-script cleanup now preserves schema operations and their ordering across repeated target-database context markers. Unsupported database/server operations, non-target database contexts, and unresolved SQLCMD directives or variables are rejected with source-line diagnostics before update scripts or packages are written.
+- *UPDATED:* Upgraded projects, CI builds, and Linux production/test container images to .NET 11, including the RelayProxy.
+- *UPDATED:* Refreshed NuGet dependencies and lockfiles, including Microsoft.Data.SqlClient 8.0.0, DacFx 170.6.60, MySqlConnector 3.0.0, Npgsql 11.0.0, System.CommandLine 3.0.1, and Microsoft.Extensions 11.0.1. Removed unnecessary central transitive pins while retaining cryptography security pins.
+- *FIXED:* The NuGet update utility now resolves paths relative to the script, applies coordinated upgrades without intermediate restores, refreshes all lock-file roots, and builds the solution. High and critical vulnerability findings fail restore.
+- *FIXED:* Regenerated missing strongly typed resource accessors used by integration tests and restored their embedded-resource bindings.
+- *UPDATED:* Changed default Azure Batch and AKS VM sizes to `Standard_D2s_v6` in infrastructure, settings-generation scripts, and test fixtures.
+
 ### [Version 16.1.2](https://github.com/mmckechney/SqlBuildManager/releases/tag/v16.1.2)
 - **SECURITY:** Separated Azure worker, orchestrator, and infrastructure managed identities with scoped permissions. Protected ACI runtime/bootstrap credentials with secure environment variables and updated Azure MySQL tests to use managed identity rather than native-password settings.
 - **SECURITY:** Enforced package containment and archive membership checks across extraction, execution, batching, hashing, and packaging. Invalid or ambiguous package paths, traversal, and missing script members are rejected without weakening shared-package execution.
