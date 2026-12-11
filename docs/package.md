@@ -157,3 +157,18 @@ There are several ways to create a build package from the command line.  Which y
 2. From an SBX file. What is this? An SBX file is an XML file in the format of the `SqlSyncBuildProject.xml` file (see above) that has an `.sbx` extension. When you use the `sbm package` command, it will read the `.sbx` file and create the `.sbm` file with the referenced scripts.
 3. An SBM package file can be created indirectly as well, using the `sbm threaded run` and `sbm batch run` commands along with the `--platinumdbsource="<database name>"` and `--platinumserversource="<server name>"` the app will generate a DACPAC from the source database which will then be used to generate an SBM at run time to build directly on your target(s).
 4. You can also add new scripts to an existing SBM package or SBX project file using `sbm add`
+
+### DACPAC deployment context
+
+DACPAC-generated packages execute against the selected target database. Cleanup removes
+recognized DacFx header/setup statements and target-database context markers without
+discarding or reordering schema changes, including changes between repeated markers.
+
+Scripts that require `master` or another database context, unsupported server/database
+operations, or unresolved SQLCMD directives/variables are rejected before update scripts
+or a package are written. The error reports the source line; handle those operations
+separately rather than removing their context markers. Recognized leading database-option
+setup is omitted as before. The operation check applies to deployment-time SQL, including
+`IF`/`BEGIN` blocks, but not stored procedure or trigger bodies, which are defined rather
+than executed during deployment. Scripts containing only post-deployment steps retain the
+existing policy of not being used as a schema-change source.

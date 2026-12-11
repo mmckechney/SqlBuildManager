@@ -170,24 +170,25 @@ namespace SqlBuildManager.SqlBuild
         {
             log.LogInformation($"Generating SBM build from dacpac differences: {Path.GetFileName(platinumDacPacFileName)} vs {Path.GetFileName(targetDacPacFileName)}");
             string path = Path.GetDirectoryName(targetDacPacFileName)!;
-            string buildPackageName = string.Empty;
             string rawScript = ScriptDacPacDeltas(platinumDacPacFileName, targetDacPacFileName, path, allowObjectDelete, false);
+            string baseFileName = Path.Combine(path, string.Format("{0}_to_{1}", Path.GetFileNameWithoutExtension(targetDacPacFileName), Path.GetFileNameWithoutExtension(platinumDacPacFileName)));
+            return await CreateSbmFromDacPacScriptAsync(rawScript, baseFileName, batchScripts, buildRevision, defaultScriptTimeout, cancellationToken, targetDatabase).ConfigureAwait(false);
+        }
+
+        internal static async System.Threading.Tasks.Task<(DacpacDeltasStatus status, string buildPackageName)> CreateSbmFromDacPacScriptAsync(
+            string rawScript, string baseFileName, bool batchScripts, string buildRevision, int defaultScriptTimeout,
+            System.Threading.CancellationToken cancellationToken = default, string targetDatabase = "client")
+        {
+            string buildPackageName = string.Empty;
             if (!string.IsNullOrEmpty(rawScript))
             {
-
-                Directory.CreateDirectory(path);
-
                 string cleaned;
                 var cleanStatus = CleanDacPacScript(rawScript, out cleaned);
-                switch (cleanStatus)
-                {
-                    case DacpacDeltasStatus.InSync:
-                    case DacpacDeltasStatus.OnlyPostDeployment:
-                        return (cleanStatus, buildPackageName);
-                }
+                if (cleanStatus != DacpacDeltasStatus.Success)
+                    return (cleanStatus, buildPackageName);
 
-                string baseFileName = Path.Combine(path, string.Format("{0}_to_{1}", Path.GetFileNameWithoutExtension(targetDacPacFileName), Path.GetFileNameWithoutExtension(platinumDacPacFileName)));
-
+                string path = Path.GetDirectoryName(baseFileName)!;
+                Directory.CreateDirectory(path);
                 List<string> files = new List<string>();
                 if (batchScripts)
                 {
@@ -233,9 +234,8 @@ namespace SqlBuildManager.SqlBuild
         {
             string tmp;
             string fileName;
-            Regex regNewLine = new Regex("\r\n", RegexOptions.Compiled);
             Regex regDupeSpaces = new Regex(" {2,}", RegexOptions.Compiled);
-            var invalidChars = Path.GetInvalidFileNameChars();
+            var invalidChars = new HashSet<char>("<>:\"|?*\\/".ToCharArray());
             int counter = 0;
 
 
@@ -251,8 +251,14 @@ namespace SqlBuildManager.SqlBuild
                 counter++;
 
                 //Clean up to make a "nicer" file name
-                tmp = regNewLine.Replace(script, " ", 1);
-                tmp = new string(tmp.Where(x => !invalidChars.Contains(x)).ToArray()).Replace(";", "").Replace("SET XACT_ABORT ON", "").Trim();
+                tmp = new string(script
+                    .Replace('\r', ' ')
+                    .Replace('\n', ' ')
+                    .Where(x => x >= 32 && !invalidChars.Contains(x))
+                    .ToArray())
+                    .Replace(";", "")
+                    .Replace("SET XACT_ABORT ON", "")
+                    .Trim();
                 tmp = counter.ToString().PadLeft(4, '0') + "_" + ((tmp.Length > 50) ? tmp.Substring(0, 50) : tmp);
                 if (tmp.IndexOf('(') > -1)
                 {
@@ -270,81 +276,20 @@ namespace SqlBuildManager.SqlBuild
         }
 
         /// <summary>
-        /// Tries to eliminate the header information that the DACPAC tooling adds 
+        /// Removes supported DacFx scaffolding without discarding deployment statements.
+        /// Scripts requiring a different database context cannot be packaged.
         /// </summary>
         /// <param name="dacPacGeneratedScript"></param>
         /// <param name="cleanedScript"></param>
         /// <returns></returns>
         internal static DacpacDeltasStatus CleanDacPacScript(string dacPacGeneratedScript, out string cleanedScript)
         {
-            int index = -1;
-            bool matchFound = false;
-            cleanedScript = dacPacGeneratedScript;
-
-            //look for basic header 
-            string endofHeader = Regex.Escape(@"Please run the below section of statements against the database");
-            MatchCollection endMatchs = Regex.Matches(dacPacGeneratedScript, endofHeader);
-            var endMatch = endMatchs.Cast<Match>().LastOrDefault();
-            index = (endMatch == null) ? -1 : endMatch.Index;
-            if (endMatch != null && endMatch.Index != -1)
-            {
-                matchFound = true;
-                var endOfLineIndex = dacPacGeneratedScript.IndexOf(Environment.NewLine, index);
-                cleanedScript = dacPacGeneratedScript.Substring(endOfLineIndex + 1);
-            }
-
-            //look for the database settings header 
-            endMatchs = Regex.Matches(cleanedScript, Regex.Escape("$(DatabaseName)"));
-            endMatch = endMatchs.Cast<Match>().FirstOrDefault();
-            
-           //remove anything before the first match
-            if (endMatch != null && endMatch.Index != -1)
-            {
-                matchFound = true;
-                //get the "GO" delimiter after this match
-                index = 2 + Regex.Matches(cleanedScript, "GO").Where(m => m.Index > endMatch.Index).FirstOrDefault()!.Index;
-                cleanedScript = cleanedScript.Substring(index);
-            }
-
-            //Just remove any remaining USE statements
-            if(endMatchs.Count > 0)
-            {
-               cleanedScript = cleanedScript.Replace("USE [$(DatabaseName)];", "");
-            }
-
-            if (!matchFound)
-            {
-                log.LogWarning("Unable to find script headers, in this case we will assume the script is all 'real' and return it as is. If you are seeing this message in your logs, and you are using dacpac generation, please enable Debug logging to review the generated script to ensure it looks correct.");
-                log.LogDebug($"Script contents:{Environment.NewLine}{dacPacGeneratedScript}");
-                return DacpacDeltasStatus.InSync;
-            }
-
-            //Look for the "Post-Deployment Script Template"
-            string matchString = Regex.Escape(@"Post-Deployment Script Template");
-            var postDeploy = Regex.Match(cleanedScript, matchString);
-            if (postDeploy.Success)
-            {
-                var lineNumber = cleanedScript.Take(postDeploy.Index).Count(c => c == '\n') + 1;
-                if (lineNumber < 25)
-                {
-                    log.LogDebug($"Cleaned script contents:{Environment.NewLine}{cleanedScript}");
-                    return DacpacDeltasStatus.OnlyPostDeployment;
-                }
-            }
-
-            //Look for no real scripts...
-            var realLines = cleanedScript.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                .Where(x => !x.StartsWith("PRINT", StringComparison.InvariantCultureIgnoreCase))
-                .Where(x => !x.StartsWith("GO", StringComparison.InvariantCultureIgnoreCase));
-            if (!realLines.Any())
-            {
-                log.LogDebug($"Cleaned script contents:{Environment.NewLine}{cleanedScript}");
-                return DacpacDeltasStatus.InSync;
-            }
-
-            log.LogDebug($"Cleaned script contents:{Environment.NewLine}{cleanedScript}");
-            return DacpacDeltasStatus.Success;
-
+            var status = DacPacScriptCleaner.Clean(dacPacGeneratedScript, out cleanedScript, out var error);
+            if (status == DacpacDeltasStatus.Failure)
+                log.LogError("Unable to clean DacFx deployment script: {Reason}", error);
+            else
+                log.LogDebug("Cleaned script contents:{NewLine}{Script}", Environment.NewLine, cleanedScript);
+            return status;
         }
 
 
