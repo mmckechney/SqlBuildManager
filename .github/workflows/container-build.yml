@@ -46,6 +46,9 @@ jobs:
           context: "{{defaultContext}}:src"
           platforms: linux/amd64
           load: true
+          pull: true
+          # Refresh OS security updates without discarding restore/publish caches.
+          no-cache-filters: final
           tags: sqlbuildmanager:scan
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -67,6 +70,7 @@ jobs:
           context: "{{defaultContext}}:src"
           platforms: linux/amd64
           push: true
+          pull: true
           provenance: mode=max
           sbom: true
           tags: |

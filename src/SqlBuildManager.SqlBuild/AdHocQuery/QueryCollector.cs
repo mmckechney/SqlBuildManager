@@ -20,6 +20,11 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
     public class QueryCollector
     {
         private static ILogger log = SqlBuildManager.Logging.ApplicationLogging.CreateLogger(System.Reflection.MethodBase.GetCurrentMethod()!.DeclaringType!);
+        /// <summary>
+        /// Default cap on the number of databases queried concurrently when a caller doesn't specify one.
+        /// Prevents unbounded fan-out (one connection/thread per target database) against large database fleets.
+        /// </summary>
+        private const int DefaultMaxConcurrency = 16;
         MultiDbData multiDbData = null!;
         private List<QueryCollectionRunner> runners = new List<QueryCollectionRunner>();
         private BackgroundWorker bgWorker = null!;
@@ -81,7 +86,19 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
         /// <param name="reportType">The report type that the user wants</param>
         /// <param name="query">The SQL query to execute across the databases.</param>
         /// <param name="scriptTimeout">SQL timeout per connection</param>
-        public bool GetQueryResults(string fileName, ReportType reportType, string query, int scriptTimeout)
+        /// <param name="maxConcurrency">
+        /// Maximum number of databases to query concurrently. Guards against unbounded fan-out
+        /// (one blocking connection/thread per target database) when querying large database fleets.
+        /// Defaults to <see cref="DefaultMaxConcurrency"/> when not specified or non-positive.
+        /// </param>
+        public bool GetQueryResults(string fileName, ReportType reportType, string query, int scriptTimeout, int maxConcurrency = DefaultMaxConcurrency)
+        {
+            return GetQueryResultsAsync(fileName, reportType, query, scriptTimeout, maxConcurrency,
+                runner => runner.CollectQueryData()).GetAwaiter().GetResult();
+        }
+
+        internal async Task<bool> GetQueryResultsAsync(string fileName, ReportType reportType, string query,
+            int scriptTimeout, int maxConcurrency, Func<QueryCollectionRunner, Task<(int, string)>> collectQueryData)
         {
             resultsFilePath = Path.Combine(Path.GetDirectoryName(fileName)!, Guid.NewGuid().ToString());
 
@@ -90,8 +107,12 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
                 return false;
             }
 
+            if (maxConcurrency <= 0)
+                maxConcurrency = DefaultMaxConcurrency;
+
             string db;
 
+            var throttle = new System.Threading.SemaphoreSlim(maxConcurrency);
             var queryTasks = new List<Task<(int,string)>>();
             //bool baseLineSet = false;
             foreach (ServerData srv in multiDbData)
@@ -103,25 +124,32 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
                     db = srv.ServerName + "." + ovr.OverrideDbTarget;
 
                     QueryCollectionRunner runner = new QueryCollectionRunner(srv.ServerName, ovr.OverrideDbTarget, query, ovr.QueryRowData, reportType, resultsFilePath, scriptTimeout, connData);
-                    queryTasks.Add(runner.CollectQueryData());
+                    queryTasks.Add(RunThrottled(runner, throttle, collectQueryData));
                 }
             }
-            while(true)
-            {
-                System.Threading.Thread.Sleep(1000);
-                var remaining = queryTasks.Count(t => t.Status != TaskStatus.RanToCompletion);
-                var percent = remaining == 0 ? 0 : (int)((double)remaining / (double)queryTasks.Count * 100);
-                bgWorker?.ReportProgress(percent, String.Format("Databases remaining: {0}", remaining));
 
-                var running = queryTasks.Count(t => t.Status == TaskStatus.Running);
-                if (running == 0)
+            int total = queryTasks.Count;
+            int remaining = total;
+            var progressLock = new object();
+            var completionTasks = queryTasks.Select(async task =>
+            {
+                try
                 {
-                    break;
+                    await task.ConfigureAwait(false);
                 }
-                
-            }
-            Task.WaitAll(queryTasks.ToArray());
- 
+                finally
+                {
+                    lock (progressLock)
+                    {
+                        int count = --remaining;
+                        int percent = count == 0 ? 0 : (int)((double)count / total * 100);
+                        if (bgWorker != null && bgWorker.WorkerReportsProgress)
+                            bgWorker.ReportProgress(percent, String.Format("Databases remaining: {0}", count));
+                    }
+                }
+            });
+            await Task.WhenAll(completionTasks).ConfigureAwait(false);
+
             if (bgWorker != null && bgWorker.WorkerReportsProgress)
             {
                 bgWorker?.ReportProgress(0, "Collating Results...");
@@ -146,6 +174,24 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
                 return false;
             }
 
+        }
+
+        /// <summary>
+        /// Gates the start of a runner's query behind a semaphore so that at most <c>maxConcurrency</c>
+        /// database queries are ever in flight at once, regardless of fleet size.
+        /// </summary>
+        private static async Task<(int, string)> RunThrottled(QueryCollectionRunner runner, System.Threading.SemaphoreSlim throttle,
+            Func<QueryCollectionRunner, Task<(int, string)>> collectQueryData)
+        {
+            await throttle.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await collectQueryData(runner).ConfigureAwait(false);
+            }
+            finally
+            {
+                throttle.Release();
+            }
         }
 
      

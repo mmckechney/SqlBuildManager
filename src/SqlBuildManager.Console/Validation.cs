@@ -318,6 +318,11 @@ namespace SqlBuildManager.Console
 
             return connData;
         }
+        // NOTE: This blocking call (.GetAwaiter().GetResult()) is inside a synchronous method
+        // that is one of a chain of synchronous CLI startup validation methods called once per
+        // process invocation (not a per-database or hot path). Converting it to async would
+        // require cascading async conversion through the whole Validation class for negligible
+        // real-world performance benefit, since it only runs a single time at startup.
         public static (int, CommandLineArgs) ValidateAndLoadPlatinumDacpac(CommandLineArgs cmdLine, MultiDbData multiDb)
         {
             //DacPac settings validation

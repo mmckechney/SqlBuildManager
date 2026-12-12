@@ -10,6 +10,9 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<EmbeddedResource Update="Properties\Resources.resx">
+			<Generator>MSBuild:Compile</Generator>
+		</EmbeddedResource>
 		<Compile Remove="ProcessHelper.cs" />
 	</ItemGroup>
 	<ItemGroup>
