@@ -30,6 +30,10 @@ RUN dotnet publish SqlBuildManager.Console/sbm.csproj \
     --output /app/publish
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0-noble AS final
+# Apply distro security fixes published since the runtime image was built.
+RUN apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    rm -rf /var/lib/apt/lists/*
 ARG SBM_BUILD_REVISION=unknown
 LABEL org.opencontainers.image.revision=$SBM_BUILD_REVISION
 ENV SBM_BUILD_REVISION=$SBM_BUILD_REVISION
