@@ -184,6 +184,8 @@ namespace SqlBuildManager.SqlBuild
                     case DacpacDeltasStatus.InSync:
                     case DacpacDeltasStatus.OnlyPostDeployment:
                         return (cleanStatus, buildPackageName);
+                    case DacpacDeltasStatus.Failure:
+                        return (cleanStatus, buildPackageName);
                 }
 
                 string baseFileName = Path.Combine(path, string.Format("{0}_to_{1}", Path.GetFileNameWithoutExtension(targetDacPacFileName), Path.GetFileNameWithoutExtension(platinumDacPacFileName)));
@@ -270,81 +272,14 @@ namespace SqlBuildManager.SqlBuild
         }
 
         /// <summary>
-        /// Tries to eliminate the header information that the DACPAC tooling adds 
+        /// Removes DACPAC execution scaffolding and separates work unsafe for parallel database deployment.
         /// </summary>
         /// <param name="dacPacGeneratedScript"></param>
         /// <param name="cleanedScript"></param>
         /// <returns></returns>
         internal static DacpacDeltasStatus CleanDacPacScript(string dacPacGeneratedScript, out string cleanedScript)
         {
-            int index = -1;
-            bool matchFound = false;
-            cleanedScript = dacPacGeneratedScript;
-
-            //look for basic header 
-            string endofHeader = Regex.Escape(@"Please run the below section of statements against the database");
-            MatchCollection endMatchs = Regex.Matches(dacPacGeneratedScript, endofHeader);
-            var endMatch = endMatchs.Cast<Match>().LastOrDefault();
-            index = (endMatch == null) ? -1 : endMatch.Index;
-            if (endMatch != null && endMatch.Index != -1)
-            {
-                matchFound = true;
-                var endOfLineIndex = dacPacGeneratedScript.IndexOf(Environment.NewLine, index);
-                cleanedScript = dacPacGeneratedScript.Substring(endOfLineIndex + 1);
-            }
-
-            //look for the database settings header 
-            endMatchs = Regex.Matches(cleanedScript, Regex.Escape("$(DatabaseName)"));
-            endMatch = endMatchs.Cast<Match>().FirstOrDefault();
-            
-           //remove anything before the first match
-            if (endMatch != null && endMatch.Index != -1)
-            {
-                matchFound = true;
-                //get the "GO" delimiter after this match
-                index = 2 + Regex.Matches(cleanedScript, "GO").Where(m => m.Index > endMatch.Index).FirstOrDefault()!.Index;
-                cleanedScript = cleanedScript.Substring(index);
-            }
-
-            //Just remove any remaining USE statements
-            if(endMatchs.Count > 0)
-            {
-               cleanedScript = cleanedScript.Replace("USE [$(DatabaseName)];", "");
-            }
-
-            if (!matchFound)
-            {
-                log.LogWarning("Unable to find script headers, in this case we will assume the script is all 'real' and return it as is. If you are seeing this message in your logs, and you are using dacpac generation, please enable Debug logging to review the generated script to ensure it looks correct.");
-                log.LogDebug($"Script contents:{Environment.NewLine}{dacPacGeneratedScript}");
-                return DacpacDeltasStatus.InSync;
-            }
-
-            //Look for the "Post-Deployment Script Template"
-            string matchString = Regex.Escape(@"Post-Deployment Script Template");
-            var postDeploy = Regex.Match(cleanedScript, matchString);
-            if (postDeploy.Success)
-            {
-                var lineNumber = cleanedScript.Take(postDeploy.Index).Count(c => c == '\n') + 1;
-                if (lineNumber < 25)
-                {
-                    log.LogDebug($"Cleaned script contents:{Environment.NewLine}{cleanedScript}");
-                    return DacpacDeltasStatus.OnlyPostDeployment;
-                }
-            }
-
-            //Look for no real scripts...
-            var realLines = cleanedScript.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                .Where(x => !x.StartsWith("PRINT", StringComparison.InvariantCultureIgnoreCase))
-                .Where(x => !x.StartsWith("GO", StringComparison.InvariantCultureIgnoreCase));
-            if (!realLines.Any())
-            {
-                log.LogDebug($"Cleaned script contents:{Environment.NewLine}{cleanedScript}");
-                return DacpacDeltasStatus.InSync;
-            }
-
-            log.LogDebug($"Cleaned script contents:{Environment.NewLine}{cleanedScript}");
-            return DacpacDeltasStatus.Success;
-
+            return DacPacScriptCleaner.Clean(dacPacGeneratedScript, out cleanedScript, out _);
         }
 
 

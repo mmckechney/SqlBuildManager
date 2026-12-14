@@ -30,6 +30,47 @@ At the core of the process is the "SQL Build Manager Package" file (.sbm extensi
 
 If you are using a DACPAC deployment, this all gets generated for you based on your command line parameters and defaults
 
+### DACPAC script cleaning
+
+DACPAC-generated SQL is parsed statement by statement before packaging. Database-local
+DDL, refactor-log maintenance, session `SET` options and post-deployment SQL keep their
+original order and batch boundaries. Repeated DacFx database-context comments do not
+truncate earlier schema changes.
+
+The cleaner removes known generated SQLCMD declarations, the SQLCMD-mode execution
+guard and `USE [$(DatabaseName)]`. SBM selects each target database through its
+connection and database overrides, not SQLCMD variable substitution. Unknown directives,
+unresolved variables, invalid SQL, explicit switches to another database and unsupported
+or mixed database/server-scope blocks fail cleaning instead of producing partial SQL.
+Variables and directive-like text inside comments are not interpreted.
+
+Login creation/alteration/deletion and database-option/scoped-configuration statements
+are excluded from the database migration, including an enclosing `IF`/`BEGIN` block
+only when it contains exclusively that excluded work. Each exclusion produces a warning
+and a source-line notice in the SQL; it is **not** a declaration that the work is unnecessary
+or has been applied. Provision logins once per server before parallel execution, and apply
+reviewed database settings separately to the intended databases outside the schema transaction.
+Scripts containing only excluded work fail rather than reporting the databases in sync.
+Other server DDL, database creation/deletion/renaming and mixed-scope blocks require
+explicit separation; they are not automatically made safe.
+
+Scripts with no executable changes are in sync. A script containing only post-deployment
+work (identified by the DacFx template comment and statement positions, not a line-count
+threshold) retains the existing `OnlyPostDeployment` behavior: no DACPAC-delta package
+is produced. Post-deployment work accompanying schema changes is retained, including any
+application-owned cleanup of `SqlBuild_Logging`; review such statements before deployment.
+Shared packages still require compatible starting schemas on every target.
+
+The database-free `DacPacScriptCleanerTests` use the representative synthetic
+`SqlBuildManager.SqlBuild.UnitTest\Resources\DacPacDeployment.Sanitized.sql` fixture.
+It retains repeated DacFx context headers, server provisioning, configuration blocks,
+cursors, conditional settings updates, a settings `MERGE` and audit cleanup. Application
+identifiers, configuration keys/values/descriptions and history comments are fictional;
+only SQL Server metadata and generated DacFx scaffolding retain their required names.
+The regressions check LF/CRLF handling, exact retained SQL-token ordering, source-line
+exclusion auditing, post-deployment classification, rejection of unresolved variables
+and preservation of every batched script in the generated package.
+
 Example `SqlSyncBuildProject.xml` file. You can build this by hand to create your own `.sbm` file or leverage the options below (recommended).
 
 ``` xml
