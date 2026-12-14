@@ -15,21 +15,30 @@ namespace SqlBuildManager.SqlBuild
         private const string TargetContext = ContextPrefix + " the database name that the above [$(DatabaseName)] variable is assigned to.";
         private const string MasterContext = ContextPrefix + " 'master' database.";
         private const string PostDeployment = "Post-Deployment Script Template";
+        private const string ConfigurationReason = "Database configuration must be applied separately to each intended database outside the schema deployment transaction.";
+        private const string MasterReason = "master-targeted operations must be reviewed and applied separately once per server. Script contents redacted.";
         private static readonly Regex SetVariable = new Regex(
             "^:setvar\\s+(DatabaseName|DefaultFilePrefix|DefaultDataPath|DefaultLogPath|__IsSqlCmdEnabled)\\s+\"(?:[^\"]|\"\")*\"\\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        internal static DacpacDeltasStatus Clean(string script, out string cleaned, out string error, ILogger? log = null)
+        internal sealed record Removal(int StartOffset, int Length, int StartLine, int EndLine, string Reason, bool RequiresAttention);
+
+        internal static DacpacDeltasStatus Clean(string script, out string cleaned, out string error, ILogger? log = null) =>
+            Clean(script, out cleaned, out error, out _, log);
+
+        internal static DacpacDeltasStatus Clean(
+            string script, out string cleaned, out string error, out IReadOnlyList<Removal> removals, ILogger? log = null)
         {
             cleaned = string.Empty;
             error = string.Empty;
-            var removals = new List<(int Start, int Length)>();
+            var removed = new List<Removal>();
+            removals = removed;
             var directives = new List<TSqlParserToken>();
             var parseText = new StringBuilder(script);
             if (script.StartsWith("\uFEFF", StringComparison.Ordinal))
             {
                 parseText[0] = ' ';
-                removals.Add((0, 1));
+                Remove(0, 1, "Unicode byte-order mark.");
             }
 
             var parser = new TSql170Parser(true);
@@ -52,7 +61,7 @@ namespace SqlBuildManager.SqlBuild
                     return Fail(token.Line, "Unsupported SQLCMD directive", out error);
 
                 directives.Add(token);
-                removals.Add((token.Offset, end - token.Offset));
+                Remove(token.Offset, end - token.Offset, "SQLCMD directive is not executed by SBM.");
                 for (int i = token.Offset; i < end; i++)
                     parseText[i] = ' ';
             }
@@ -80,11 +89,16 @@ namespace SqlBuildManager.SqlBuild
                     if (!master && !string.Equals(comment, TargetContext, StringComparison.OrdinalIgnoreCase))
                         return Fail(token.Line, "Unsupported database context; only the target database is supported", out error);
                     contexts.Add((token.Offset, token.Line, master));
-                    removals.Add((token.Offset, token.Text.Length));
+                    Remove(token.Offset, token.Text.Length, "DacFx database-context marker is no longer applicable.");
                 }
                 else if (comment.StartsWith(PostDeployment, StringComparison.Ordinal))
                 {
                     postDeploymentOffsets.Add(token.Offset);
+                }
+                else if (comment.StartsWith("Deployment script for ", StringComparison.Ordinal) ||
+                    comment.StartsWith("Detect SQLCMD mode and disable script execution if SQLCMD mode is not supported.", StringComparison.Ordinal))
+                {
+                    Remove(token.Offset, token.Text.Length, "DacFx execution/header comment is no longer applicable.");
                 }
             }
 
@@ -96,7 +110,7 @@ namespace SqlBuildManager.SqlBuild
                 contexts.Add((use.StartOffset, use.StartLine, master));
             }
 
-            var masterRemovals = new List<(int Start, int Length, int Line)>();
+            var masterRemovals = new List<(int Start, int Length)>();
             (int Start, int Line)? masterStart = null;
             foreach (var contextChange in contexts.OrderBy(c => c.Start))
             {
@@ -106,13 +120,14 @@ namespace SqlBuildManager.SqlBuild
                 }
                 else if (masterStart is { } start)
                 {
-                    masterRemovals.Add((start.Start, contextChange.Start - start.Start, start.Line));
+                    masterRemovals.Add((start.Start, contextChange.Start - start.Start));
                     masterStart = null;
                 }
             }
             if (masterStart is { } trailing)
-                masterRemovals.Add((trailing.Start, script.Length - trailing.Start, trailing.Line));
-            removals.AddRange(masterRemovals.Select(r => (r.Start, r.Length)));
+                masterRemovals.Add((trailing.Start, script.Length - trailing.Start));
+            foreach (var removal in masterRemovals)
+                Remove(removal.Start, removal.Length, MasterReason, true);
             int postDeployment = postDeploymentOffsets
                 .Where(offset => !masterRemovals.Any(r => offset >= r.Start && offset < r.Start + r.Length))
                 .DefaultIfEmpty(int.MaxValue).Min();
@@ -130,12 +145,21 @@ namespace SqlBuildManager.SqlBuild
                 else if (statement is UseStatement use)
                 {
                     allowedContext.Add(use);
-                    removals.Add((use.StartOffset, use.FragmentLength));
+                    Remove(use.StartOffset, use.FragmentLength, "SBM selects the target database through its connection and overrides.");
                 }
-                else if (header && (IsSessionSetup(statement) || IsSqlCmdGuard(statement) || IsDatabaseOptions(statement)))
+                else if (header && IsSessionSetup(statement))
+                {
+                    retained.Add(statement);
+                }
+                else if (header && IsSqlCmdGuard(statement))
                 {
                     allowedContext.Add(statement);
-                    removals.Add((statement.StartOffset, statement.FragmentLength));
+                    Remove(statement.StartOffset, statement.FragmentLength, "Generated SQLCMD-mode guard is unnecessary with SBM.");
+                }
+                else if (header && IsDatabaseOptions(statement))
+                {
+                    allowedContext.Add(statement);
+                    Remove(statement.StartOffset, statement.FragmentLength, ConfigurationReason, true);
                 }
                 else
                 {
@@ -158,7 +182,7 @@ namespace SqlBuildManager.SqlBuild
             for (int i = 0; i < tokens.Count; i++)
             {
                 var token = tokens[i];
-                if (IsTrivia(token) || removals.Any(r => token.Offset >= r.Start && token.Offset < r.Start + r.Length))
+                if (IsTrivia(token) || removed.Any(r => token.Offset >= r.StartOffset && token.Offset < r.StartOffset + r.Length))
                     continue;
                 if (token.TokenType == TSqlTokenType.Go)
                 {
@@ -172,36 +196,37 @@ namespace SqlBuildManager.SqlBuild
                     return Fail(token.Line, "Unresolved SQLCMD variable in deployment SQL", out error);
             }
 
-            var output = new StringBuilder(script);
-            var mergedRemovals = new List<(int Start, int Length)>();
-            foreach (var removal in removals.OrderBy(r => r.Start))
+            var changes = retained.Where(s => s is not PrintStatement && !IsSessionSetup(s)).ToList();
+            if (changes.Count == 0 && removed.Any(r => r.Reason == ConfigurationReason))
+                return Fail(removed.First(r => r.Reason == ConfigurationReason).StartLine,
+                    "Only excluded database configuration remains; apply it separately", out error);
+
+            // Master sections subsume their markers, directives and other nested removals.
+            var audited = new List<Removal>();
+            foreach (var removal in removed.OrderBy(r => r.StartOffset).ThenByDescending(r => r.Length))
             {
-                if (mergedRemovals.Count == 0 ||
-                    removal.Start > mergedRemovals[^1].Start + mergedRemovals[^1].Length)
-                {
-                    mergedRemovals.Add(removal);
-                }
-                else
-                {
-                    var previous = mergedRemovals[^1];
-                    int end = Math.Max(previous.Start + previous.Length, removal.Start + removal.Length);
-                    mergedRemovals[^1] = (previous.Start, end - previous.Start);
-                }
+                if (audited.Count > 0 && removal.StartOffset < audited[^1].StartOffset + audited[^1].Length)
+                    continue;
+                audited.Add(removal);
             }
-            foreach (var removal in mergedRemovals.AsEnumerable().Reverse())
-                output.Remove(removal.Start, removal.Length);
-            cleaned = output.ToString().Trim();
+            removals = audited;
+            cleaned = Render(script, audited);
+            foreach (var removal in audited.Where(r => r.RequiresAttention))
+                log?.LogWarning("DACPAC source lines {StartLine}-{EndLine} excluded ({Length} characters): {Reason}",
+                    removal.StartLine, removal.EndLine, removal.Length, removal.Reason);
 
-            foreach (var removal in masterRemovals)
-                log?.LogInformation(
-                    "Removed master-targeted DacFx script section starting at line {Line} ({Length} characters). Script contents redacted.",
-                    removal.Line, removal.Length);
-
-            if (retained.Any(s => s is not PrintStatement && s.StartOffset < postDeployment))
+            if (changes.Any(s => s.StartOffset < postDeployment))
                 return DacpacDeltasStatus.Success;
             if (postDeployment != int.MaxValue)
                 return DacpacDeltasStatus.OnlyPostDeployment;
             return DacpacDeltasStatus.InSync;
+
+            void Remove(int offset, int length, string reason, bool attention = false)
+            {
+                int startLine = 1 + script.Take(offset).Count(c => c == '\n');
+                int endLine = startLine + script.Skip(offset).Take(length).Count(c => c == '\n');
+                removed.Add(new Removal(offset, length, startLine, endLine, reason, attention));
+            }
         }
 
         private static DacpacDeltasStatus Fail(int line, string message, out string error)
@@ -244,14 +269,33 @@ namespace SqlBuildManager.SqlBuild
             conditional.Predicate is ExistsPredicate exists &&
             (TokenText(exists.Subquery) == "( SELECT 1 FROM SYS . DATABASES WHERE NAME = N'$(DATABASENAME)' )" ||
              TokenText(exists.Subquery) == "( SELECT 1 FROM MASTER . DBO . SYSDATABASES WHERE NAME = N'$(DATABASENAME)' )") &&
-            conditional.ThenStatement is BeginEndBlockStatement block && block.StatementList.Statements.Count == 1 &&
-            block.StatementList.Statements[0] is AlterDatabaseSetStatement options &&
-            options.DatabaseName?.Value == "$(DatabaseName)" && options.Options.Count > 0;
+            conditional.ThenStatement is BeginEndBlockStatement block && block.StatementList.Statements.Count > 0 &&
+            block.StatementList.Statements.All(s => s is AlterDatabaseScopedConfigurationStatement ||
+                (s is AlterDatabaseSetStatement options && options.DatabaseName?.Value == "$(DatabaseName)" && options.Options.Count > 0));
 
         private static string TokenText(TSqlFragment fragment) =>
             string.Join(" ", fragment.ScriptTokenStream.Skip(fragment.FirstTokenIndex)
                 .Take(fragment.LastTokenIndex - fragment.FirstTokenIndex + 1)
                 .Where(t => !IsTrivia(t)).Select(t => t.Text.Trim('[', ']').ToUpperInvariant()));
+
+        private static string Render(string script, IReadOnlyList<Removal> removals)
+        {
+            var output = new StringBuilder();
+            int offset = 0;
+            foreach (var removal in removals)
+            {
+                output.Append(script, offset, removal.StartOffset - offset);
+                if (removal.RequiresAttention)
+                {
+                    if (output.Length > 0 && output[^1] != '\r' && output[^1] != '\n')
+                        output.AppendLine();
+                    output.AppendLine($"-- SBM excluded source lines {removal.StartLine}-{removal.EndLine}: {removal.Reason}");
+                }
+                offset = removal.StartOffset + removal.Length;
+            }
+            output.Append(script, offset, script.Length - offset);
+            return output.ToString().Trim();
+        }
 
         private sealed class ContextVisitor : TSqlFragmentVisitor
         {
@@ -271,9 +315,12 @@ namespace SqlBuildManager.SqlBuild
             {
                 if (Unsupported != null || allowed.Any(a => Contains(a, node.StartOffset)))
                     return;
-                if (node is UseStatement or AlterDatabaseStatement or CreateDatabaseStatement or DropDatabaseStatement or
-                    CreateLoginStatement or AlterLoginStatement or DropLoginStatement or
-                    CreateServerRoleStatement or AlterServerRoleStatement or DropServerRoleStatement)
+                if (node is UseStatement or AlterDatabaseStatement or AlterDatabaseScopedConfigurationStatement or
+                    CreateDatabaseStatement or DropDatabaseStatement or CreateLoginStatement or AlterLoginStatement or DropLoginStatement or
+                    CreateServerRoleStatement or AlterServerRoleStatement or DropServerRoleStatement or
+                    CreateEndpointStatement or AlterEndpointStatement or DropEndpointStatement or
+                    AlterServerConfigurationStatement or CreateServerAuditStatement or AlterServerAuditStatement or DropServerAuditStatement or
+                    CreateServerAuditSpecificationStatement or AlterServerAuditSpecificationStatement or DropServerAuditSpecificationStatement)
                     Unsupported = node;
             }
         }

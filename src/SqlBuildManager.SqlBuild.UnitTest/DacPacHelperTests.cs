@@ -7,6 +7,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace SqlBuildManager.SqlBuild.UnitTest
@@ -26,6 +27,12 @@ namespace SqlBuildManager.SqlBuild.UnitTest
                 ALTER DATABASE [$(DatabaseName)] SET ALLOW_SNAPSHOT_ISOLATION OFF;
             END
             GO
+            """;
+        private const string ScopedOptions = """
+            IF EXISTS (SELECT 1 FROM [sys].[databases] WHERE [name] = N'$(DatabaseName)')
+            BEGIN
+                ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8;
+            END
             """;
 
         private string directory = null!;
@@ -61,7 +68,8 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             string master = Master + newline + "CREATE LOGIN [ExampleLogin] WITH PASSWORD = 'not-a-real-password';";
             var raw = Upgrade(newline).Replace(DropUnique, master);
             Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
-            Assert.AreEqual(Upgrade(newline).Replace(Target, "").Replace(DropUnique + newline + "GO" + newline, "").Trim(), cleaned);
+            Assert.AreEqual(Upgrade(newline).Replace(Target, "").Replace(DropUnique + newline + "GO" + newline, "").Trim(),
+                WithoutExclusionNotices(cleaned));
         }
 
         [TestMethod]
@@ -111,7 +119,8 @@ namespace SqlBuildManager.SqlBuild.UnitTest
 
             Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
             string retainedContext = target.Replace(Target, "").Replace("USE [$(DatabaseName)];", "");
-            Assert.AreEqual(string.Join(newline, DropDefault, "GO", retainedContext, "GO", AlterColumn, "GO"), cleaned);
+            Assert.AreEqual(string.Join(newline, DropDefault, "GO", retainedContext, "GO", AlterColumn, "GO"),
+                WithoutExclusionNotices(cleaned));
         }
 
         [TestMethod]
@@ -122,7 +131,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         public void Clean_OnlyMasterContext_ReturnsInSync(string raw)
         {
             Assert.AreEqual(DacpacDeltasStatus.InSync, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
-            Assert.AreEqual("", cleaned);
+            Assert.AreEqual("", WithoutExclusionNotices(cleaned));
         }
 
         [TestMethod]
@@ -130,7 +139,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         {
             string raw = Master + "\n/* Post-Deployment Script Template */\nPRINT N'secret';\nGO\n" + Upgrade();
             Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
-            Assert.AreEqual(Upgrade().Replace(Target, "").Trim(), cleaned);
+            Assert.AreEqual(Upgrade().Replace(Target, "").Trim(), WithoutExclusionNotices(cleaned));
         }
 
         [TestMethod]
@@ -143,7 +152,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         }
 
         [TestMethod]
-        public void Clean_MasterRemoval_LogsInformationWithoutSensitiveSql()
+        public void Clean_MasterRemoval_LogsWarningWithoutSensitiveSql()
         {
             var logger = new Mock<ILogger>();
             string raw = """
@@ -159,11 +168,11 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             Assert.AreEqual(DacpacDeltasStatus.Success, DacPacScriptCleaner.Clean(raw, out _, out var error, logger.Object));
             Assert.AreEqual("", error);
             var entry = logger.Invocations.Single(i => i.Method.Name == nameof(ILogger.Log));
-            Assert.AreEqual(LogLevel.Information, entry.Arguments[0]);
+            Assert.AreEqual(LogLevel.Warning, entry.Arguments[0]);
             string? message = entry.Arguments[2]?.ToString();
             Assert.IsNotNull(message);
             Assert.Contains("master", message);
-            Assert.Contains("line 1", message);
+            Assert.Contains("lines 1-", message);
             Assert.Contains("redacted", message);
             foreach (string sensitive in new[] { "sensitive comment", "SensitiveLogin", "escaped", "password", "connection string", "secrets" })
                 Assert.DoesNotContain(sensitive, message);
@@ -182,7 +191,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         [DataRow("\n", false)]
         [DataRow("\r\n", true)]
         [DataRow("\n", true)]
-        public void Clean_RecognizedHeader_RemovesAllLeadingSettings(string newline, bool bom)
+        public void Clean_RecognizedHeader_PreservesSessionSettingsAndRemovesDatabaseOptions(string newline, bool bom)
         {
             string header = """
                 /* Deployment script for Example */
@@ -213,6 +222,8 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             Assert.IsFalse(cleaned.Contains("$(", StringComparison.Ordinal));
             Assert.IsFalse(cleaned.Contains("ALTER DATABASE", StringComparison.Ordinal));
             Assert.IsFalse(cleaned.Contains(":setvar", StringComparison.Ordinal));
+            StringAssert.Contains(cleaned, "SET ANSI_NULLS, ANSI_PADDING");
+            StringAssert.Contains(cleaned, "SET NUMERIC_ROUNDABORT OFF;");
             Assert.IsTrue(cleaned.EndsWith(Upgrade(newline).Replace(Target, "").Trim(), StringComparison.Ordinal));
         }
 
@@ -243,6 +254,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         [DataRow("CREATE TRIGGER dbo.EnableSnapshots ON dbo.Example AFTER INSERT AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
         [DataRow("ALTER TRIGGER dbo.EnableSnapshots ON dbo.Example AFTER INSERT AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
         [DataRow("CREATE OR ALTER TRIGGER dbo.EnableSnapshots ON dbo.Example AFTER INSERT AS ALTER DATABASE CURRENT SET ALLOW_SNAPSHOT_ISOLATION ON;")]
+        [DataRow("CREATE PROCEDURE dbo.SetParallelism AS ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8;")]
         public void Clean_StoredModuleContextOperation_PreservesDefinition(string raw)
         {
             Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
@@ -276,6 +288,61 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             Assert.AreEqual(DacpacDeltasStatus.Success, DacPacHelper.CleanDacPacScript(raw, out var cleaned));
             Assert.IsFalse(cleaned.Contains("$(", StringComparison.Ordinal));
             Assert.IsTrue(cleaned.EndsWith(Upgrade().Replace(Target, "").Trim(), StringComparison.Ordinal));
+        }
+
+        [TestMethod]
+        [DataRow("\n", false)]
+        [DataRow("\r\n", true)]
+        public void Clean_ScopedConfigurationHeader_IsAuditedWithoutExposingSql(string newline, bool bom)
+        {
+            var logger = new Mock<ILogger>();
+            string block = ScopedOptions.Replace("BEGIN", "BEGIN\n-- sensitive configuration comment").ReplaceLineEndings(newline);
+            string raw = (bom ? "\uFEFF" : "") + "SET ANSI_NULLS ON;" + newline + "GO" + newline +
+                block + newline + "GO" + newline + Upgrade(newline);
+
+            Assert.AreEqual(DacpacDeltasStatus.Success,
+                DacPacScriptCleaner.Clean(raw, out var cleaned, out var error, out var removals, logger.Object), error);
+            var removal = removals.Single(r => r.RequiresAttention);
+            Assert.AreEqual(block, raw.Substring(removal.StartOffset, removal.Length));
+            Assert.AreEqual(3, removal.StartLine);
+            StringAssert.Contains(cleaned, "SET ANSI_NULLS ON;");
+            StringAssert.Contains(cleaned, $"-- SBM excluded source lines {removal.StartLine}-{removal.EndLine}:");
+            Assert.IsFalse(cleaned.Contains("ALTER DATABASE", StringComparison.Ordinal));
+            Assert.IsFalse(cleaned.Contains("sensitive configuration comment", StringComparison.Ordinal));
+            var entry = logger.Invocations.Single(i => i.Method.Name == nameof(ILogger.Log));
+            Assert.AreEqual(LogLevel.Warning, entry.Arguments[0]);
+            string message = entry.Arguments[2]?.ToString() ?? "";
+            Assert.IsFalse(message.Contains("sensitive configuration comment", StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains("MAXDOP", StringComparison.Ordinal));
+            Assert.IsFalse(message.Contains("$(DatabaseName)", StringComparison.Ordinal));
+        }
+
+        [TestMethod]
+        public void Clean_ScopedConfiguration_MustBeGuardedForTargetAndConfinedToHeader()
+        {
+            foreach (string raw in new[]
+            {
+                "ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8;",
+                ScopedOptions.Replace("N'$(DatabaseName)'", "N'OtherDatabase'"),
+                ScopedOptions.Replace("END", "UPDATE dbo.Example SET ProductId = 1;\nEND"),
+                ScopedOptions + "\nELSE SELECT 1;",
+                Upgrade() + "\n" + ScopedOptions,
+                ScopedOptions.Replace("ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8;",
+                    "ALTER DATABASE [OtherDatabase] SET READ_ONLY;")
+            })
+                AssertFailure(raw, "operation");
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task Package_ConfigurationOnly_FailsWithoutCreatingFiles(bool batchScripts)
+        {
+            var result = await DacPacHelper.CreateSbmFromDacPacScriptAsync(
+                "SET ANSI_NULLS ON;\nGO\n" + ScopedOptions, Path.Combine(directory, "upgrade"), batchScripts, "", 30);
+            Assert.AreEqual(DacpacDeltasStatus.Failure, result.status);
+            Assert.AreEqual("", result.buildPackageName);
+            Assert.IsFalse(Directory.Exists(directory));
         }
 
         [TestMethod]
@@ -378,7 +445,8 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             await AssertPackagedUpgrade(result.buildPackageName);
             using var archive = ZipFile.OpenRead(result.buildPackageName);
             string sql = ReadSql(archive);
-            Assert.DoesNotContain("master", sql);
+            Assert.DoesNotContain("USE master", sql);
+            StringAssert.Contains(sql, "-- SBM excluded source lines");
             Assert.DoesNotContain("ExampleLogin", sql);
             Assert.DoesNotContain("secret", sql);
         }
@@ -496,6 +564,9 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             model.AddObjects($"CREATE TABLE [dbo].[Example] ([ProductId] {columnType} NOT NULL CONSTRAINT [DF_Example_ProductId] DEFAULT ((0)));");
             DacPackageExtensions.BuildPackage(file, model, new PackageMetadata { Name = "CleanupRegression", Version = "1.0.0.0" });
         }
+
+        private static string WithoutExclusionNotices(string sql) =>
+            Regex.Replace(sql, @"(?m)^-- SBM excluded source lines [^\r\n]*(?:\r?\n)?", "").Trim();
 
         private static void AssertFailure(string raw, string diagnostic = "")
         {
