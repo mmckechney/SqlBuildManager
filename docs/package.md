@@ -44,15 +44,27 @@ unresolved variables, invalid SQL, explicit switches to another database and uns
 or mixed database/server-scope blocks fail cleaning instead of producing partial SQL.
 Variables and directive-like text inside comments are not interpreted.
 
-Login creation/alteration/deletion and database-option/scoped-configuration statements
-are excluded from the database migration, including an enclosing `IF`/`BEGIN` block
-only when it contains exclusively that excluded work. Each exclusion produces a warning
-and a source-line notice in the SQL; it is **not** a declaration that the work is unnecessary
-or has been applied. Provision logins once per server before parallel execution, and apply
-reviewed database settings separately to the intended databases outside the schema transaction.
-Scripts containing only excluded work fail rather than reporting the databases in sync.
-Other server DDL, database creation/deletion/renaming and mixed-scope blocks require
-explicit separation; they are not automatically made safe.
+`USE master` statements and DacFx `master` context markers start sections that are removed
+entirely, across batches, until a target-database context marker or `USE [$(DatabaseName)]`
+restores the target context (or the script ends). Login operations outside these explicit
+master sections are rejected. Provision required logins once per server before parallel execution.
+
+Leading DacFx database-option and scoped-configuration blocks are excluded only when their
+`IF EXISTS` predicate checks `sys.databases` (or legacy `master.dbo.sysdatabases`) for
+`$(DatabaseName)` and the block contains exclusively target-database settings.
+Unguarded settings, settings after deployment work, `ELSE` branches and mixed-scope blocks
+are rejected, not silently discarded. Apply reviewed database settings separately to the
+intended databases outside the schema transaction. Scripts containing only excluded
+database settings fail rather than reporting the databases in sync.
+
+Each excluded configuration block or master section produces a warning and a source-line
+notice in the SQL; it is **not** a declaration that the work is unnecessary or has been applied.
+Warnings and notices contain coordinates and reasons, not the removed SQL, sensitive values
+or comments. Master-only scripts retain the no-package `InSync` behavior, with an exclusion warning.
+Other server DDL and database creation/deletion/renaming require explicit separation.
+Operation checks apply to deployment-time SQL, including `IF`/`BEGIN` blocks, but not stored
+procedure or trigger bodies, which are defined rather than executed during deployment.
+SQLCMD setup is limited to the deployment header, and `GO` repetition is unsupported.
 
 Scripts with no executable changes are in sync. A script containing only post-deployment
 work (identified by the DacFx template comment and statement positions, not a line-count
@@ -198,3 +210,10 @@ There are several ways to create a build package from the command line.  Which y
 2. From an SBX file. What is this? An SBX file is an XML file in the format of the `SqlSyncBuildProject.xml` file (see above) that has an `.sbx` extension. When you use the `sbm package` command, it will read the `.sbx` file and create the `.sbm` file with the referenced scripts.
 3. An SBM package file can be created indirectly as well, using the `sbm threaded run` and `sbm batch run` commands along with the `--platinumdbsource="<database name>"` and `--platinumserversource="<server name>"` the app will generate a DACPAC from the source database which will then be used to generate an SBM at run time to build directly on your target(s).
 4. You can also add new scripts to an existing SBM package or SBX project file using `sbm add`
+
+### DACPAC deployment context
+
+DACPAC-generated packages execute against the selected target database. See
+[DACPAC script cleaning](#dacpac-script-cleaning) for supported context markers,
+configuration exclusions, redacted warnings and source-line auditing. Unsupported scripts
+are rejected before update scripts or a package are written.

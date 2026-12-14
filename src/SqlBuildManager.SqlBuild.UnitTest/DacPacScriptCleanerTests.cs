@@ -17,7 +17,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         public void Clean_PreservesLocalMigrationAcrossRepeatedContextMarkers(string newline)
         {
             string source = ReadDeploymentFixture().ReplaceLineEndings(newline);
-            var status = DacPacScriptCleaner.Clean(source, out string cleaned, out var removals);
+            var status = DacPacScriptCleaner.Clean(source, out string cleaned, out _, out var removals);
 
             Assert.AreEqual(DacpacDeltasStatus.Success, status);
             string[] preserved =
@@ -46,7 +46,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             Assert.IsFalse(cleaned.Contains("Please run"));
             Assert.IsFalse(cleaned.Contains(":setvar"));
             Assert.IsTrue(cleaned.Contains("-- SBM excluded source lines"));
-            Assert.AreEqual(4, removals.Count(removal => removal.RequiresAttention));
+            Assert.AreEqual(3, removals.Count(removal => removal.RequiresAttention));
             var parser = new TSql170Parser(true);
             parser.Parse(new StringReader(cleaned), out var errors);
             Assert.AreEqual(0, errors.Count);
@@ -71,8 +71,10 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         public void Clean_FullFixture_ExcludesOnlyAuditedScaffoldingConfigurationAndLogin(string newline)
         {
             string source = ReadDeploymentFixture().ReplaceLineEndings(newline);
-            Assert.AreEqual(DacpacDeltasStatus.Success, DacPacScriptCleaner.Clean(source, out _, out var removals));
+            Assert.AreEqual(DacpacDeltasStatus.Success, DacPacScriptCleaner.Clean(source, out _, out _, out var removals));
             const string databaseContext = "/* Please run the below section of statements against the database name that the above [$(DatabaseName)] variable is assigned to. */";
+            int masterStart = source.IndexOf("/* Please run the below section of statements against 'master' database. */", StringComparison.Ordinal);
+            string masterSection = source.Substring(masterStart, source.LastIndexOf(databaseContext, StringComparison.Ordinal) - masterStart);
             string[] expected =
             {
                 """
@@ -123,12 +125,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
                             WITH ROLLBACK IMMEDIATE;
                     END
                 """,
-                "/* Please run the below section of statements against 'master' database. */",
-                "PRINT N'Synthetic deployment message 13.';",
-                """
-                CREATE LOGIN [SampleWorkerLogin]
-                    WITH PASSWORD = N'FixtureOnly-NotARealPassword-000!';
-                """,
+                masterSection,
                 databaseContext
             };
             CollectionAssert.AreEquivalent(
@@ -141,11 +138,11 @@ namespace SqlBuildManager.SqlBuild.UnitTest
             }
             string[] excludedWork = removals.Where(removal => removal.RequiresAttention)
                 .Select(removal => source.Substring(removal.StartOffset, removal.Length)).ToArray();
-            Assert.AreEqual(4, excludedWork.Length);
+            Assert.AreEqual(3, excludedWork.Length);
             StringAssert.Contains(excludedWork[0], "ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8;");
             StringAssert.Contains(excludedWork[1], "SET TEMPORAL_HISTORY_RETENTION ON");
             StringAssert.Contains(excludedWork[2], "PRINT N'Synthetic deployment message 13.';");
-            StringAssert.Contains(excludedWork[3], "CREATE LOGIN [SampleWorkerLogin]");
+            StringAssert.Contains(excludedWork[2], "CREATE LOGIN [SampleWorkerLogin]");
         }
 
         [TestMethod]
@@ -156,7 +153,7 @@ namespace SqlBuildManager.SqlBuild.UnitTest
 
             Assert.AreEqual(DacpacDeltasStatus.OnlyPostDeployment,
                 DacPacHelper.CleanDacPacScript(postDeployment, out string cleaned));
-            Assert.AreEqual(postDeployment, cleaned);
+            Assert.AreEqual(postDeployment.Trim(), cleaned);
         }
 
         [TestMethod]
@@ -185,10 +182,8 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         [DataRow("SELECT N'$(DatabaseName)';")]
         [DataRow("SELECT [$(Custom)] FROM dbo.Example;")]
         [DataRow("CREATE TABLE")]
-        [DataRow("USE master;\nGO\nCREATE TABLE dbo.Example (Id INT);")]
         [DataRow("IF 1 = 1 BEGIN ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8; UPDATE dbo.Example SET Id = 1; END")]
         [DataRow("IF 1 = 1 BEGIN CREATE LOGIN ExampleLogin WITH PASSWORD = N'NotARealPassword'; SELECT 1; END")]
-        [DataRow("CREATE PROCEDURE dbo.Example AS ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 8;")]
         [DataRow("ALTER SERVER ROLE sysadmin ADD MEMBER ExampleLogin;")]
         [DataRow("ALTER DATABASE Example MODIFY NAME = Other;")]
         [DataRow("ALTER DATABASE Example SET READ_WRITE;")]

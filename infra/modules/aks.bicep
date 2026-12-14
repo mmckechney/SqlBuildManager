@@ -107,7 +107,7 @@ resource aks 'Microsoft.ContainerService/managedClusters@2023-05-01' = {
     }
     agentPoolProfiles: [{
       name: 'agentpool'
-      vmSize: 'Standard_D2s_v3'
+      vmSize: 'Standard_D2s_v6'
       count: 1
       mode: 'System'
       enableAutoScaling: true

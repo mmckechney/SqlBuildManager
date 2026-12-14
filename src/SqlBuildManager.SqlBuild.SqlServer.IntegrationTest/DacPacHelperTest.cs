@@ -251,6 +251,9 @@ namespace SqlBuildManager.SqlBuild.SqlServer.IntegrationTest
             Assert.AreEqual(DacpacDeltasStatus.Success, stat);
             Assert.IsTrue(raw.Length > cleaned.Length);
             Assert.AreNotEqual(raw, cleaned);
+            Assert.IsFalse(cleaned.Contains("ALTER DATABASE", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue(cleaned.Contains("EXECUTE sp_rename", StringComparison.Ordinal));
+            Assert.IsTrue(cleaned.Contains("DROP CONSTRAINT [DFConConverterProgressStagingDate]", StringComparison.Ordinal));
         }
 
         [TestMethod]
@@ -271,8 +274,7 @@ namespace SqlBuildManager.SqlBuild.SqlServer.IntegrationTest
             
             var stat = DacPacHelper.CleanDacPacScript(script, out string cleaned);
 
-            // Should return InSync when no real changes
-            Assert.IsTrue(stat == DacpacDeltasStatus.InSync || !string.IsNullOrEmpty(cleaned));
+            Assert.AreEqual(DacpacDeltasStatus.InSync, stat);
         }
 
         #endregion

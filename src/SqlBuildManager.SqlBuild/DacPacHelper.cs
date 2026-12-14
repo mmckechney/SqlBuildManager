@@ -170,26 +170,25 @@ namespace SqlBuildManager.SqlBuild
         {
             log.LogInformation($"Generating SBM build from dacpac differences: {Path.GetFileName(platinumDacPacFileName)} vs {Path.GetFileName(targetDacPacFileName)}");
             string path = Path.GetDirectoryName(targetDacPacFileName)!;
-            string buildPackageName = string.Empty;
             string rawScript = ScriptDacPacDeltas(platinumDacPacFileName, targetDacPacFileName, path, allowObjectDelete, false);
+            string baseFileName = Path.Combine(path, string.Format("{0}_to_{1}", Path.GetFileNameWithoutExtension(targetDacPacFileName), Path.GetFileNameWithoutExtension(platinumDacPacFileName)));
+            return await CreateSbmFromDacPacScriptAsync(rawScript, baseFileName, batchScripts, buildRevision, defaultScriptTimeout, cancellationToken, targetDatabase).ConfigureAwait(false);
+        }
+
+        internal static async System.Threading.Tasks.Task<(DacpacDeltasStatus status, string buildPackageName)> CreateSbmFromDacPacScriptAsync(
+            string rawScript, string baseFileName, bool batchScripts, string buildRevision, int defaultScriptTimeout,
+            System.Threading.CancellationToken cancellationToken = default, string targetDatabase = "client")
+        {
+            string buildPackageName = string.Empty;
             if (!string.IsNullOrEmpty(rawScript))
             {
-
-                Directory.CreateDirectory(path);
-
                 string cleaned;
                 var cleanStatus = CleanDacPacScript(rawScript, out cleaned);
-                switch (cleanStatus)
-                {
-                    case DacpacDeltasStatus.InSync:
-                    case DacpacDeltasStatus.OnlyPostDeployment:
-                        return (cleanStatus, buildPackageName);
-                    case DacpacDeltasStatus.Failure:
-                        return (cleanStatus, buildPackageName);
-                }
+                if (cleanStatus != DacpacDeltasStatus.Success)
+                    return (cleanStatus, buildPackageName);
 
-                string baseFileName = Path.Combine(path, string.Format("{0}_to_{1}", Path.GetFileNameWithoutExtension(targetDacPacFileName), Path.GetFileNameWithoutExtension(platinumDacPacFileName)));
-
+                string path = Path.GetDirectoryName(baseFileName)!;
+                Directory.CreateDirectory(path);
                 List<string> files = new List<string>();
                 if (batchScripts)
                 {
@@ -235,9 +234,8 @@ namespace SqlBuildManager.SqlBuild
         {
             string tmp;
             string fileName;
-            Regex regNewLine = new Regex("\r\n", RegexOptions.Compiled);
             Regex regDupeSpaces = new Regex(" {2,}", RegexOptions.Compiled);
-            var invalidChars = Path.GetInvalidFileNameChars();
+            var invalidChars = new HashSet<char>("<>:\"|?*\\/".ToCharArray());
             int counter = 0;
 
 
@@ -253,8 +251,14 @@ namespace SqlBuildManager.SqlBuild
                 counter++;
 
                 //Clean up to make a "nicer" file name
-                tmp = regNewLine.Replace(script, " ", 1);
-                tmp = new string(tmp.Where(x => !invalidChars.Contains(x)).ToArray()).Replace(";", "").Replace("SET XACT_ABORT ON", "").Trim();
+                tmp = new string(script
+                    .Replace('\r', ' ')
+                    .Replace('\n', ' ')
+                    .Where(x => x >= 32 && !invalidChars.Contains(x))
+                    .ToArray())
+                    .Replace(";", "")
+                    .Replace("SET XACT_ABORT ON", "")
+                    .Trim();
                 tmp = counter.ToString().PadLeft(4, '0') + "_" + ((tmp.Length > 50) ? tmp.Substring(0, 50) : tmp);
                 if (tmp.IndexOf('(') > -1)
                 {
@@ -272,14 +276,20 @@ namespace SqlBuildManager.SqlBuild
         }
 
         /// <summary>
-        /// Removes DACPAC execution scaffolding and separates work unsafe for parallel database deployment.
+        /// Removes supported DacFx scaffolding and master-targeted sections, preserving target deployment statements.
+        /// Scripts requiring any other database context cannot be packaged.
         /// </summary>
         /// <param name="dacPacGeneratedScript"></param>
         /// <param name="cleanedScript"></param>
         /// <returns></returns>
         internal static DacpacDeltasStatus CleanDacPacScript(string dacPacGeneratedScript, out string cleanedScript)
         {
-            return DacPacScriptCleaner.Clean(dacPacGeneratedScript, out cleanedScript, out _);
+            var status = DacPacScriptCleaner.Clean(dacPacGeneratedScript, out cleanedScript, out var error, log);
+            if (status == DacpacDeltasStatus.Failure)
+                log.LogError("Unable to clean DacFx deployment script: {Reason}", error);
+            else
+                log.LogDebug("Cleaned script contents:{NewLine}{Script}", Environment.NewLine, cleanedScript);
+            return status;
         }
 
 
