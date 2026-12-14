@@ -45,11 +45,11 @@
     <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="Polly" Version="8.9.1" />
     <PackageVersion Include="Serilog.Enrichers.Thread" Version="4.0.0" />
-    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.0" />
-    <PackageVersion Include="Serilog.Sinks.Async" Version="2.1.0" />
+    <PackageVersion Include="Serilog.Extensions.Logging" Version="11.0.1" />
+    <PackageVersion Include="Serilog.Sinks.Async" Version="2.2.0" />
     <PackageVersion Include="Serilog.Sinks.AzureEventHub" Version="6.0.0" />
-    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
-    <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
+    <PackageVersion Include="Serilog.Sinks.File" Version="8.0.0" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.Configuration.ConfigurationManager" Version="11.0.1" />
@@ -58,6 +58,6 @@
     <PackageVersion Include="System.Memory.Data" Version="11.0.1" />
     <!-- Security pin: SqlClient's transitive minimum (9.0.18) has known vulnerabilities. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
 </Project>
