@@ -1,12 +1,11 @@
 <#
 .SYNOPSIS
-    Updates NuGet packages and rebuilds all projects in the src folder.
+    Updates NuGet packages, refreshes lock files, and builds the solution.
 .DESCRIPTION
-    Optionally updates dotnet-outdated-tool and runs it to upgrade all NuGet packages,
-    then builds each project directory under src (excluding Manual, SetUp, TestConfig,
-    and TestResults folders).
+    Uses the installed dotnet-outdated-tool to upgrade packages without intermediate
+    restores, then restores all lock-file roots and builds the solution.
 .PARAMETER update
-    When true, updates dotnet-outdated-tool and runs package upgrades. Default: true.
+    When true, runs package upgrades before restoring and building. Default: true.
 #>
 [CmdletBinding()]
 param (
@@ -14,24 +13,23 @@ param (
     [bool] $update = $true
 )
 
-#get all the child documents in the current directory
-$current = Get-Location
-$srcPath = Join-Path $current.Path  "..\..\src\"
-Push-Location $srcPath
+$srcPath = Join-Path $PSScriptRoot '..\..\src'
+$solution = Join-Path $srcPath 'SqlBuildManager-console.sln'
+$lockRoots = @(
+    $solution
+    (Join-Path $srcPath 'SqlBuildManager.DbInformation.UnitTest\SqlBuildManager.DbInformation.UnitTest.csproj')
+    (Join-Path $srcPath 'SqlBuildManager.SqlBuild.Benchmarks\SqlBuildManager.SqlBuild.Benchmarks.csproj')
+)
 
-if($update) {
-    dotnet tool update --global dotnet-outdated-tool
-    dotnet outdated -r --upgrade 
+if ($update) {
+    dotnet outdated $srcPath --recursive --upgrade --no-restore
+    if ($LASTEXITCODE -ne 0) { throw 'NuGet upgrade failed.' }
 }
 
-
-$directories = Get-ChildItem -Directory | Where-Object { $_.Name -notmatch 'Manual|SetUp|TestConfig|TestResults' }
-foreach ($directory in $directories) {
-    Write-Host "Building $directory"
-    Push-Location $directory  
-    dotnet build $file.FullName --verbosity quiet /property:WarningLevel=0
-    Pop-Location
+foreach ($root in $lockRoots) {
+    dotnet restore $root --force-evaluate '-warnaserror:NU1903,NU1904'
+    if ($LASTEXITCODE -ne 0) { throw "NuGet restore failed for $root." }
 }
 
-
-Pop-Location
+dotnet build $solution --no-restore
+if ($LASTEXITCODE -ne 0) { throw 'Solution build failed.' }

@@ -620,7 +620,7 @@ function Download-TestResultsFromBlob {
                 if ([string]::IsNullOrWhiteSpace($repoRoot)) {
                     $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
                 }
-                $repoSbmExe = Join-Path $repoRoot 'src\SqlBuildManager.Console\bin\Release\net10.0\sbm.exe'
+                $repoSbmExe = Join-Path $repoRoot 'src\SqlBuildManager.Console\bin\Release\net11.0\sbm.exe'
                 $sbmCommand = Get-Command sbm.exe -ErrorAction SilentlyContinue
                 $sbmExe = if (Test-Path $repoSbmExe) {
                     $repoSbmExe
@@ -631,7 +631,7 @@ function Download-TestResultsFromBlob {
                 }
                 if (-not (Test-Path $sbmExe)) {
                     Write-Host "WARNING: sbm.exe is required for RelayProxy downloads but was not found at '$sbmExe'." -ForegroundColor Yellow
-                    Write-Host "  Build it with: dotnet build .\src\SqlBuildManager.Console\sbm.csproj --configuration Release -f net10.0" -ForegroundColor DarkGray
+                    Write-Host "  Build it with: dotnet build .\src\SqlBuildManager.Console\sbm.csproj --configuration Release -f net11.0" -ForegroundColor DarkGray
                     return $false
                 }
 
