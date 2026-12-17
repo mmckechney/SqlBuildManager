@@ -23,6 +23,12 @@
 - *UPDATED:* Excluded configuration blocks and master-targeted sections now produce Warning-level messages and source-line notices in the cleaned SQL. Removed SQL, sensitive values and comments remain redacted; required provisioning and settings must be applied separately.
 - *UPDATED:* Added a sanitized representative DacFx script and regression coverage for exact exclusions, retained SQL-token ordering, LF/CRLF handling, configuration boundaries, redacted auditing and generated package contents.
 
+### [Version 16.1.5]
+- *FIXED:* DACPAC cleanup preserves generated session `SET` options required by indexed views and other schema operations, alongside the original order of database-local migration statements.
+- *FIXED:* Recognized leading, target-guarded database-option and scoped-configuration blocks, including `MAXDOP`, are excluded for separate application outside the schema transaction. Unguarded, late, mixed-scope and non-target configuration is rejected; configuration-only scripts fail instead of reporting the databases in sync.
+- *UPDATED:* Excluded configuration blocks and master-targeted sections now produce Warning-level messages and source-line notices in the cleaned SQL. Removed SQL, sensitive values and comments remain redacted; required provisioning and settings must be applied separately.
+- *UPDATED:* Added a sanitized representative DacFx script and regression coverage for exact exclusions, retained SQL-token ordering, LF/CRLF handling, configuration boundaries, redacted auditing and generated package contents.
+
 ### [Version 16.1.4]
 - *FIXED:* DACPAC cleanup removes `USE master` statements and master-targeted script sections instead of rejecting the deployment, preserving target-database operations when the target context resumes.
 - *UPDATED:* Removed master-targeted sections are recorded at Information level in console/log output with their source line and size. SQL contents are fully redacted to protect passwords and other sensitive data.
