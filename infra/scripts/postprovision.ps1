@@ -7,7 +7,7 @@ function Get-AzdEnvValue {
     param([string]$Name)
     $value = [System.Environment]::GetEnvironmentVariable($Name)
     if ([string]::IsNullOrWhiteSpace($value)) {
-        $value = azd env get-value $Name 2>&1
+        $value = azd env get-value $Name 2>$null
         if ($LASTEXITCODE -ne 0 -or $value -like "ERROR:*") {
             $value = $null
         }
@@ -45,6 +45,7 @@ if ([string]::IsNullOrWhiteSpace($repoRoot)) {
     $repoRoot = Get-Location
 }
 Write-Host "Repo Root: $repoRoot" -ForegroundColor DarkGreen
+. (Join-Path $repoRoot 'scripts\ContainerRegistry\image_build_helpers.ps1')
 . (Join-Path $repoRoot 'scripts\test_config_paths.ps1')
 $outputPath = Get-TestConfigPath -envName $envName -repoRoot $repoRoot -Create
 
@@ -311,7 +312,10 @@ if ($buildContainers -eq "true" -and $crDeployed -ne "false") {
     $containerScriptPath = Join-Path $repoRoot "scripts\ContainerRegistry\build_runtime_image_fromenv.ps1"
     
     if (Test-Path $containerScriptPath) {
-        & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -path $outputPath -wait $true
+        Invoke-AzdCachedImageBuild -envName $envName -repoRoot $repoRoot -image 'sqlbuildmanager:latest-vNext' `
+            -commitVariable 'RUNTIME_IMAGE_BUILD_COMMIT' -build {
+            & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -path $outputPath -wait $true
+        }
     } else {
         Write-Host "Container build script not found at: $containerScriptPath" -ForegroundColor Yellow
         Write-Host "Run manually: .\scripts\ContainerRegistry\build_runtime_image_fromenv.ps1 -envName $envName" -ForegroundColor Yellow
@@ -334,7 +338,10 @@ if ($buildContainers -eq "true" -and $crDeployed -ne "false") {
     $containerScriptPath = Join-Path $repoRoot "scripts\ContainerRegistry\build_external_test_image.ps1"
     
     if (Test-Path $containerScriptPath) {
-        & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -wait $true
+        Invoke-AzdCachedImageBuild -envName $envName -repoRoot $repoRoot -image 'sqlbuildmanager-tests:test-runner' `
+            -commitVariable 'EXTERNAL_TEST_IMAGE_BUILD_COMMIT' -build {
+            & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -wait $true
+        }
     } else {
         Write-Host "Container build script not found at: $containerScriptPath" -ForegroundColor Yellow
         Write-Host "Run manually: .\scripts\ContainerRegistry\build_external_test_image.ps1 -envName $envName -resourceGroupName $resourceGroupName" -ForegroundColor Yellow
@@ -356,7 +363,10 @@ if ($buildContainers -eq "true" -and $crDeployed -ne "false") {
     $containerScriptPath = Join-Path $repoRoot "scripts\ContainerRegistry\build_dependent_test_image.ps1"
     
     if (Test-Path $containerScriptPath) {
-        & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -wait $true
+        Invoke-AzdCachedImageBuild -envName $envName -repoRoot $repoRoot -image 'sqlbuildmanager-dependent-tests:dependent-test-runner' `
+            -commitVariable 'DEPENDENT_TEST_IMAGE_BUILD_COMMIT' -build {
+            & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -wait $true
+        }
     } else {
         Write-Host "Container build script not found at: $containerScriptPath" -ForegroundColor Yellow
         Write-Host "Run manually: .\scripts\ContainerRegistry\build_dependent_test_image.ps1 -envName $envName -resourceGroupName $resourceGroupName" -ForegroundColor Yellow

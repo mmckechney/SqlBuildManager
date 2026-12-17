@@ -324,7 +324,7 @@ a two-stage process:
 2. The post-provision hook builds the image and then creates the ACI.
 
 The ACI is intentionally imperative rather than a Bicep resource. Each `azd up` deletes the previous
-container group and recreates it from the newly built image.
+container group and recreates it from the newly built or cached image.
 
 ### Remote ACR build
 
@@ -343,10 +343,48 @@ It then runs:
 az acr build
 ```
 
+Post-provision records the full Git `HEAD` commit in the selected azd environment after each
+successful image build. A later run skips that image's build when the recorded commit matches
+`HEAD`; container deployment and database initialization still run. Each image has independent
+state, so an initialization failure or a later image build failure does not invalidate completed
+builds:
+
+| Image | azd environment variable |
+|---|---|
+| `sqlbuildmanager-postprovision:latest` | `POSTPROVISION_IMAGE_BUILD_COMMIT` |
+| `sqlbuildmanager-relayproxy:latest` | `RELAY_PROXY_IMAGE_BUILD_COMMIT` |
+| `sqlbuildmanager:latest-vNext` | `RUNTIME_IMAGE_BUILD_COMMIT` |
+| `sqlbuildmanager-tests:test-runner` | `EXTERNAL_TEST_IMAGE_BUILD_COMMIT` |
+| `sqlbuildmanager-dependent-tests:dependent-test-runner` | `DEPENDENT_TEST_IMAGE_BUILD_COMMIT` |
+
+The existing Relay and `BUILD_CONTAINER_IMAGES` selections still determine which images are built.
+The cache does not require a clean working directory and ignores uncommitted changes when deciding
+whether to rebuild. It also does not verify that a previously built image still exists in ACR.
+To force a rebuild, set that image's commit variable to a different value, for example:
+
+```powershell
+azd env set POSTPROVISION_IMAGE_BUILD_COMMIT force-rebuild --environment <envName>
+```
+
+Force a rebuild after changing image inputs without committing them, replacing the registry or
+removing an image. This also applies to regenerated test configuration embedded in test images.
+The optional standalone image-builder scripts remain available for explicit builds outside the
+post-provision cache.
+
 The build executes remotely through ACR Tasks. Docker does not need to be installed or running on the
 developer workstation. Post-provision suppresses successful ACR build logs and reports only command
-failures. Once the private initialization ACI starts, its stdout and stderr are attached to the
-`azd up` console so database permission changes remain visible as they run.
+failures. Once the private initialization ACI starts, the hook polls its logs and prints only newly
+received text to the `azd up` console. It does not use `az container attach`, which repaints the
+entire log buffer and can appear as repeated execution in captured terminal output.
+
+Database initialization stops at the first failing subprocess. Later database platforms and Relay
+initialization do not run after that failure. The local hook still restores captured SQL Entra
+administrators and removes the bootstrap container in its cleanup path.
+
+MySQL hostname-resolution errors (`ERROR 2005`) and Entra propagation errors are retried up to six
+attempts with ten seconds between attempts. Persistent DNS failures report networking guidance
+rather than suggesting Graph permission changes. The container prints its resolver configuration
+at startup to help diagnose private DNS failures.
 
 The image is published as:
 

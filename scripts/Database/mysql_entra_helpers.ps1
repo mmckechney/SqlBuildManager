@@ -50,10 +50,16 @@ function Invoke-MySqlEntraQuery {
         if (-not [string]::IsNullOrEmpty($env:MYSQL_PWD)) {
             $text = $text.Replace($env:MYSQL_PWD, '<redacted>')
         }
-        if ($attempt -lt 6 -and $text -match 'ERROR (9127|1045)\b') {
-            Write-Warning "$Operation is waiting for Entra administrator/directory permission propagation (attempt $attempt of 6)."
+        $dnsFailure = $text -match 'ERROR 2005\b'
+        $authenticationFailure = $text -match 'ERROR (9127|1045)\b'
+        if ($attempt -lt 6 -and ($dnsFailure -or $authenticationFailure)) {
+            $reason = if ($dnsFailure) { 'private DNS resolution' } else { 'Entra administrator/directory permission propagation' }
+            Write-Warning "$Operation is waiting for $reason (attempt $attempt of 6): $text"
             Start-Sleep -Seconds 10
             continue
+        }
+        if ($dnsFailure) {
+            throw "$Operation failed after $attempt attempts: $text. Check the container DNS resolver configuration, MySQL private DNS records and their VNet link. This is a hostname resolution failure, not an Entra authentication failure."
         }
         throw "$Operation failed: $text. Check the Entra administrator, server identity Graph permissions and bootstrap token expiry; rerun postprovision to obtain a fresh token."
     }

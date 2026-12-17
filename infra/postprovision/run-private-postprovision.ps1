@@ -41,7 +41,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $env:AZD_PROJECT_PATH = '/bootstrap'
-$failed = $false
+if (Test-Path -LiteralPath '/etc/resolv.conf') {
+    Write-Host "Container DNS resolver configuration:" -ForegroundColor Cyan
+    Get-Content -LiteralPath '/etc/resolv.conf' | Out-Host
+}
 
 if ($env:DEPLOY_MYSQL -eq 'true') {
     if ($mySqlAuthMode -eq 'ManagedIdentity') {
@@ -52,7 +55,7 @@ if ($env:DEPLOY_MYSQL -eq 'true') {
                 -envName $envName `
                 -resourceGroupName $resourceGroupName
             if ($LASTEXITCODE -ne 0) {
-                $failed = $true
+                throw "MySQL private initialization failed with exit code '$LASTEXITCODE'; no further database initialization will run."
             }
         }
         finally {
@@ -73,7 +76,7 @@ if ($env:DEPLOY_POSTGRESQL -eq 'true') {
             -envName $envName `
             -resourceGroupName $resourceGroupName
         if ($LASTEXITCODE -ne 0) {
-            $failed = $true
+            throw "PostgreSQL private initialization failed with exit code '$LASTEXITCODE'; no further database initialization will run."
         }
     }
     finally {
@@ -88,7 +91,7 @@ if ($env:DEPLOY_SQLSERVER -eq 'true') {
         -envName $envName `
         -resourceGroupName $resourceGroupName
     if ($LASTEXITCODE -ne 0) {
-        $failed = $true
+        throw "SQL Server worker initialization failed with exit code '$LASTEXITCODE'; Relay initialization will not run."
     }
     if ($env:DEPLOY_RELAY_PROXY -eq 'true') {
         & pwsh -NoLogo -NoProfile -File '/bootstrap/scripts/Database/grant_identity_permissions.ps1' `
@@ -96,13 +99,9 @@ if ($env:DEPLOY_SQLSERVER -eq 'true') {
             -resourceGroupName $resourceGroupName `
             -identityPurpose Relay
         if ($LASTEXITCODE -ne 0) {
-            $failed = $true
+            throw "SQL Server Relay initialization failed with exit code '$LASTEXITCODE'."
         }
     }
-}
-
-if ($failed) {
-    throw 'One or more private post-provision initialization steps failed.'
 }
 
 Write-Host "Private post-provision initialization completed." -ForegroundColor Green

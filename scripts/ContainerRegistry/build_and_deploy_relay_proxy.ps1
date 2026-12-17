@@ -12,6 +12,7 @@ param
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'image_build_helpers.ps1')
 
 function Get-AzdValue {
     param([Parameter(Mandatory=$true)][string] $Name)
@@ -101,22 +102,25 @@ $allowedSqlServers = ($sqlServerFqdns |
     Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
     ForEach-Object { $_.Trim() }) -join ','
 
-Write-Host "Building Relay proxy image remotely in ACR..." -ForegroundColor Cyan
-Push-Location $sourceContext
-try {
-    Invoke-Az -Arguments @(
-        'acr', 'build',
-        '--registry', $containerRegistryName,
-        '--resource-group', $resourceGroupName,
-        '--image', $imageName,
-        '--file', $dockerfile,
-        '--no-logs',
-        '--output', 'none',
-        '.'
-    ) -FailureMessage 'The ACR build for the Relay proxy failed.'
-}
-finally {
-    Pop-Location
+Invoke-AzdCachedImageBuild -envName $envName -repoRoot $repoRoot -image $image `
+    -commitVariable 'RELAY_PROXY_IMAGE_BUILD_COMMIT' -build {
+    Write-Host "Building Relay proxy image remotely in ACR..." -ForegroundColor Cyan
+    Push-Location $sourceContext
+    try {
+        Invoke-Az -Arguments @(
+            'acr', 'build',
+            '--registry', $containerRegistryName,
+            '--resource-group', $resourceGroupName,
+            '--image', $imageName,
+            '--file', $dockerfile,
+            '--no-logs',
+            '--output', 'none',
+            '.'
+        ) -FailureMessage 'The ACR build for the Relay proxy failed.'
+    }
+    finally {
+        Pop-Location
+    }
 }
 
 $null = az container show --resource-group $resourceGroupName --name $containerName --output none 2>$null
