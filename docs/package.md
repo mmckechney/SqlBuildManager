@@ -30,6 +30,59 @@ At the core of the process is the "SQL Build Manager Package" file (.sbm extensi
 
 If you are using a DACPAC deployment, this all gets generated for you based on your command line parameters and defaults
 
+### DACPAC script cleaning
+
+DACPAC-generated SQL is parsed statement by statement before packaging. Database-local
+DDL, refactor-log maintenance, session `SET` options and post-deployment SQL keep their
+original order and batch boundaries. Repeated DacFx database-context comments do not
+truncate earlier schema changes.
+
+The cleaner removes known generated SQLCMD declarations, the SQLCMD-mode execution
+guard and `USE [$(DatabaseName)]`. SBM selects each target database through its
+connection and database overrides, not SQLCMD variable substitution. Unknown directives,
+unresolved variables, invalid SQL, explicit switches to another database and unsupported
+or mixed database/server-scope blocks fail cleaning instead of producing partial SQL.
+Variables and directive-like text inside comments are not interpreted.
+
+`USE master` statements and DacFx `master` context markers start sections that are removed
+entirely, across batches, until a target-database context marker or `USE [$(DatabaseName)]`
+restores the target context (or the script ends). Login operations outside these explicit
+master sections are rejected. Provision required logins once per server before parallel execution.
+
+Leading DacFx database-option and scoped-configuration blocks are excluded only when their
+`IF EXISTS` predicate checks `sys.databases` (or legacy `master.dbo.sysdatabases`) for
+`$(DatabaseName)` and the block contains exclusively target-database settings.
+Unguarded settings, settings after deployment work, `ELSE` branches and mixed-scope blocks
+are rejected, not silently discarded. Apply reviewed database settings separately to the
+intended databases outside the schema transaction. Scripts containing only excluded
+database settings fail rather than reporting the databases in sync.
+
+Each excluded configuration block or master section produces a warning and a source-line
+notice in the SQL; it is **not** a declaration that the work is unnecessary or has been applied.
+Warnings and notices contain coordinates and reasons, not the removed SQL, sensitive values
+or comments. Master-only scripts retain the no-package `InSync` behavior, with an exclusion warning.
+Other server DDL and database creation/deletion/renaming require explicit separation.
+Operation checks apply to deployment-time SQL, including `IF`/`BEGIN` blocks, but not stored
+procedure or trigger bodies, which are defined rather than executed during deployment.
+SQLCMD setup is limited to the deployment header, and `GO` repetition is unsupported.
+
+Scripts with no executable changes are in sync. A script containing only post-deployment
+work (identified by the DacFx template comment and statement positions, not a line-count
+threshold) retains the existing `OnlyPostDeployment` behavior: no DACPAC-delta package
+is produced. Post-deployment work accompanying schema changes is retained, including any
+application-owned cleanup of `SqlBuild_Logging`; review such statements before deployment.
+Shared packages still require compatible starting schemas on every target.
+
+The database-free `DacPacScriptCleanerTests` use the representative synthetic
+`SqlBuildManager.SqlBuild.UnitTest\Resources\DacPacDeployment.Sanitized.sql` fixture.
+It retains repeated DacFx context headers, server provisioning, configuration blocks,
+cursors, conditional settings updates, a settings `MERGE` and audit cleanup. Application
+identifiers, configuration keys/values/descriptions and history comments are fictional;
+only SQL Server metadata and generated DacFx scaffolding retain their required names.
+The regressions check LF/CRLF handling, exact retained SQL-token ordering, source-line
+exclusion auditing, post-deployment classification, rejection of unresolved variables
+and preservation of every batched script in the generated package.
+
 Example `SqlSyncBuildProject.xml` file. You can build this by hand to create your own `.sbm` file or leverage the options below (recommended).
 
 ``` xml
@@ -160,22 +213,7 @@ There are several ways to create a build package from the command line.  Which y
 
 ### DACPAC deployment context
 
-DACPAC-generated packages execute against the selected target database. Cleanup removes
-recognized DacFx header/setup statements and target-database context markers without
-discarding or reordering schema changes, including changes between repeated markers.
-
-`USE master` statements and DacFx `master` context markers start sections that are removed
-entirely, across batches, until a target-database context marker or `USE [$(DatabaseName)]`
-restores the target context (or the script ends). Each removed section is recorded at
-Information level in console/log output with its source line and size. SQL contents are
-fully redacted, including passwords, other sensitive values, and comments. Run any required
-master-database operations separately. Master-only scripts produce no deployment package.
-
-Scripts that require another database context, unsupported server/database operations
-outside removed master sections, unsupported SQLCMD directives, or unresolved variables in retained SQL
-are rejected before update scripts or a package are written. The error reports the source
-line; handle those operations separately. Recognized leading database-option
-setup is omitted as before. The operation check applies to deployment-time SQL, including
-`IF`/`BEGIN` blocks, but not stored procedure or trigger bodies, which are defined rather
-than executed during deployment. Scripts containing only post-deployment steps retain the
-existing policy of not being used as a schema-change source.
+DACPAC-generated packages execute against the selected target database. See
+[DACPAC script cleaning](#dacpac-script-cleaning) for supported context markers,
+configuration exclusions, redacted warnings and source-line auditing. Unsupported scripts
+are rejected before update scripts or a package are written.
