@@ -1,10 +1,11 @@
 version: 2
+# Disable version-update PRs; vulnerability alerts remain a repository setting.
 updates:
 - package-ecosystem: nuget
   directory: "/src"
   schedule:
     interval: daily
-  open-pull-requests-limit: 10
+  open-pull-requests-limit: 0
   groups:
     azure-sdk:
       patterns:
@@ -23,11 +24,14 @@ updates:
   directory: "/src"
   schedule:
     interval: weekly
+  open-pull-requests-limit: 0
 - package-ecosystem: docker
   directory: "/src/SqlBuildManager.RelayProxy"
   schedule:
     interval: weekly
+  open-pull-requests-limit: 0
 - package-ecosystem: github-actions
   directory: "/"
   schedule:
     interval: weekly
+  open-pull-requests-limit: 0

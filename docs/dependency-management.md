@@ -90,8 +90,12 @@ Pull requests run:
 - A local container build followed by Trivy high/critical vulnerability scanning.
 
 Images are pushed only after the vulnerability scan succeeds. Published images include BuildKit
-SBOM and provenance attestations, plus a GitHub build-provenance attestation. Dependabot tracks
-NuGet, Docker base images, and GitHub Actions.
+SBOM and provenance attestations, plus a GitHub build-provenance attestation.
+
+Dependabot vulnerability alerts remain enabled, but automatic security-update PRs are disabled
+in the repository settings. Version-update PRs are disabled for NuGet, Docker base images, and
+GitHub Actions with `open-pull-requests-limit: 0` in `.github/dependabot.yml`. Notifications cover
+known vulnerabilities, not every newer dependency version. Existing PRs are left unchanged.
 
 GitHub secret scanning and push protection are repository settings, not workflow files. Enable both
 under **Settings > Code security and analysis** in addition to the pull-request scanner.
