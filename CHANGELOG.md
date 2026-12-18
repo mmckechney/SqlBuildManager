@@ -1,6 +1,7 @@
 # SQL Build Manager Change Log
 
 ### [Version 16.2.1](https://github.com/mmckechney/SqlBuildManager/releases/tag/v16.2.1)
+- *UPDATED:* Azure Batch pools now use the container-compatible AlmaLinux 8.10 Gen2 image (`8_10-hpc-gen2`), resolving image-generation allocation failures with the Gen2-only `Standard_D2s_v6` VM size. Existing Gen1 pools are recreated when the new image configuration is applied.
 - *FIXED:* DACPAC deployment-script cleanup preserves schema operations and their ordering across repeated target-database context markers. Master-targeted sections are removed with redacted diagnostics; unsupported operations or database contexts and unresolved SQLCMD directives or variables in retained deployment SQL are rejected before update scripts or packages are written.
 - *UPDATED:* Upgraded projects, CI builds, and Linux production/test container images to .NET 11, including the RelayProxy.
 - *UPDATED:* Refreshed NuGet dependencies and lockfiles, including Microsoft.Data.SqlClient 8.0.0, DacFx 170.6.60, MySqlConnector 3.0.0, Npgsql 11.0.0, System.CommandLine 3.0.1, and Microsoft.Extensions 11.0.1. Removed unnecessary central transitive pins while retaining cryptography security pins.

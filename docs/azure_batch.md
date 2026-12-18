@@ -105,7 +105,7 @@ This will start the following process:
 1. Validate the provided command line arguments and Linux container image settings
 2. The target database list is split into pieces for distribution to the compute nodes (only if using the `--override` argument and not using Service Bus)
 3. The resource files are uploaded to the Storage account
-4. A container-enabled AlmaLinux 8 Gen1 pool pulls the runtime image from ACR with managed identity
+4. A container-enabled AlmaLinux 8 Gen2 pool pulls the runtime image from ACR with managed identity
 5. The workload tasks are sent to Azure Batch and run `/app/sbm` inside the container
 6. The local executable polls for node status, waiting for each to complete
 7. Once complete, the aggregate return code is used as the exit code for `sbm`; see

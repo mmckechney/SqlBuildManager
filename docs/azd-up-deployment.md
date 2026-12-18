@@ -794,8 +794,9 @@ Generated Batch settings reference:
 
 At execution time SQL Build Manager:
 
-1. Creates a Linux AlmaLinux 8 Gen1 container-enabled Batch pool compatible with the default
-   `Standard_D2s_v6` VM size.
+1. Creates a Linux AlmaLinux 8 Gen2 container-enabled Batch pool using
+   `almalinux:almalinux-hpc:8_10-hpc-gen2:latest` and node agent `batch.node.el 8`, compatible with
+   the default `Standard_D2s_v6` VM size.
 2. Assigns `id-{env}-worker` to the pool.
 3. Uses that identity's `AcrPull` role to prefetch the runtime image.
 4. Uses the same identity to download input `ResourceFile` blobs and upload task output files; all
@@ -803,9 +804,13 @@ At execution time SQL Build Manager:
 5. Runs each task in the image with `/app/sbm`.
 6. Mounts the Batch task working directory into the container for input and output files.
 
-Only Linux Batch settings are generated. If an existing pool lacks the requested container
-configuration, SQL Build Manager deletes and recreates it because the VM/container configuration is
-immutable.
+The image is listed by Batch with `DockerCompatible` and `Generation2VMImage` capabilities, but
+currently has `verificationType: unverified` (not regularly interoperability-tested by the Batch
+team). Check the current supported-image list before deployment.
+
+Only Linux Batch settings are generated. If an existing pool has a different VM image or lacks the
+requested container configuration, SQL Build Manager deletes and recreates it because the
+VM/container configuration is immutable.
 
 ## Identity summary
 

@@ -734,7 +734,7 @@ namespace SqlBuildManager.Console.Batch
             {
                 Publisher = "almalinux",
                 Offer = "almalinux-hpc",
-                Sku = "8-hpc-gen1",
+                Sku = "8_10-hpc-gen2",
                 Version = "latest"
             };
             var virtualMachineConfiguration = new BatchVmConfiguration(
