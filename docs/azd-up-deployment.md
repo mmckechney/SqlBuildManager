@@ -265,6 +265,11 @@ MySQL Bicep resources are created with:
 
 When `MYSQL_AUTH_MODE=ManagedIdentity`, postprovision grants the server identity's Graph permissions **first**, then configures the deploying Entra user as MySQL administrator using `scripts/Database/set_mysql_entra_admin.ps1`. Administrator creation is deliberately outside the initial Bicep deployment so it cannot race missing Graph permissions on a fresh environment. Private bootstrap then creates and authorizes the runtime database identity.
 
+Both MySQL servers must be `Ready` before administrator configuration. The script
+checks both servers before making any administrator changes. If a server was
+stopped to save costs, start it with `az mysql flexible-server start --resource-group <resource-group> --name <server>`
+and rerun postprovision; Azure may otherwise return an unhelpful internal-server error.
+
 ### Outputs returned to azd
 
 Bicep exposes resource names, IDs, subnet IDs, identity IDs, and registry endpoints as outputs. azd
@@ -324,7 +329,7 @@ a two-stage process:
 2. The post-provision hook builds the image and then creates the ACI.
 
 The ACI is intentionally imperative rather than a Bicep resource. Each `azd up` deletes the previous
-container group and recreates it from the newly built image.
+container group and recreates it from the newly built or cached image.
 
 ### Remote ACR build
 
@@ -343,10 +348,48 @@ It then runs:
 az acr build
 ```
 
+Post-provision records the full Git `HEAD` commit in the selected azd environment after each
+successful image build. A later run skips that image's build when the recorded commit matches
+`HEAD`; container deployment and database initialization still run. Each image has independent
+state, so an initialization failure or a later image build failure does not invalidate completed
+builds:
+
+| Image | azd environment variable |
+|---|---|
+| `sqlbuildmanager-postprovision:latest` | `POSTPROVISION_IMAGE_BUILD_COMMIT` |
+| `sqlbuildmanager-relayproxy:latest` | `RELAY_PROXY_IMAGE_BUILD_COMMIT` |
+| `sqlbuildmanager:latest-vNext` | `RUNTIME_IMAGE_BUILD_COMMIT` |
+| `sqlbuildmanager-tests:test-runner` | `EXTERNAL_TEST_IMAGE_BUILD_COMMIT` |
+| `sqlbuildmanager-dependent-tests:dependent-test-runner` | `DEPENDENT_TEST_IMAGE_BUILD_COMMIT` |
+
+The existing Relay and `BUILD_CONTAINER_IMAGES` selections still determine which images are built.
+The cache does not require a clean working directory and ignores uncommitted changes when deciding
+whether to rebuild. It also does not verify that a previously built image still exists in ACR.
+To force a rebuild, set that image's commit variable to a different value, for example:
+
+```powershell
+azd env set POSTPROVISION_IMAGE_BUILD_COMMIT force-rebuild --environment <envName>
+```
+
+Force a rebuild after changing image inputs without committing them, replacing the registry or
+removing an image. This also applies to regenerated test configuration embedded in test images.
+The optional standalone image-builder scripts remain available for explicit builds outside the
+post-provision cache.
+
 The build executes remotely through ACR Tasks. Docker does not need to be installed or running on the
 developer workstation. Post-provision suppresses successful ACR build logs and reports only command
-failures. Once the private initialization ACI starts, its stdout and stderr are attached to the
-`azd up` console so database permission changes remain visible as they run.
+failures. Once the private initialization ACI starts, the hook polls its logs and prints only newly
+received text to the `azd up` console. It does not use `az container attach`, which repaints the
+entire log buffer and can appear as repeated execution in captured terminal output.
+
+Database initialization stops at the first failing subprocess. Later database platforms and Relay
+initialization do not run after that failure. The local hook still restores captured SQL Entra
+administrators and removes the bootstrap container in its cleanup path.
+
+MySQL hostname-resolution errors (`ERROR 2005`) and Entra propagation errors are retried up to six
+attempts with ten seconds between attempts. Persistent DNS failures report networking guidance
+rather than suggesting Graph permission changes. The container prints its resolver configuration
+at startup to help diagnose private DNS failures.
 
 The image is published as:
 
@@ -512,6 +555,11 @@ deletion is also checked; cleanup failure is not reported as a successful deploy
 clears each database token after its corresponding initialization and does not pass it to unrelated
 database subprocesses.
 
+The bootstrap container retries managed-identity sign-in up to six times, waiting
+ten seconds between failures, to tolerate its identity endpoint starting after the
+container process. If authentication still fails, no database initialization runs
+and the captured SQL administrators are restored.
+
 ## Remaining local post-provision operations
 
 Operations that only use ARM control-plane APIs or write local files remain on the `azd up` machine.
@@ -527,6 +575,16 @@ When AKS is selected, the hook:
    workload identity.
 
 The service account is applied declaratively and can be updated on later runs.
+
+AKS setup requires [Azure kubelogin](https://github.com/Azure/kubelogin), not the
+unrelated `int128/kubelogin` OIDC plugin. Before initialization, the hook checks the
+Azure CLI installation directory (`$HOME/.azure-kubelogin`) and then applications
+on `PATH` for Azure's `convert-kubeconfig --login azurecli` support. It puts the
+compatible executable's directory first on the hook process's `PATH` so Azure CLI
+credential retrieval and subsequent `kubectl` authentication use the same tool.
+If none is available, install it with `az aks install-cli` and rerun the hook.
+For commands outside the hook, also put the Azure kubelogin directory ahead of
+`int128/kubelogin` in your shell's `PATH`.
 
 ### Private service Relay proxy
 
@@ -736,8 +794,9 @@ Generated Batch settings reference:
 
 At execution time SQL Build Manager:
 
-1. Creates a Linux AlmaLinux 8 Gen1 container-enabled Batch pool compatible with the default
-   `Standard_D2s_v6` VM size.
+1. Creates a Linux AlmaLinux 8 Gen2 container-enabled Batch pool using
+   `almalinux:almalinux-hpc:8_10-hpc-gen2:latest` and node agent `batch.node.el 8`, compatible with
+   the default `Standard_D2s_v6` VM size.
 2. Assigns `id-{env}-worker` to the pool.
 3. Uses that identity's `AcrPull` role to prefetch the runtime image.
 4. Uses the same identity to download input `ResourceFile` blobs and upload task output files; all
@@ -745,9 +804,13 @@ At execution time SQL Build Manager:
 5. Runs each task in the image with `/app/sbm`.
 6. Mounts the Batch task working directory into the container for input and output files.
 
-Only Linux Batch settings are generated. If an existing pool lacks the requested container
-configuration, SQL Build Manager deletes and recreates it because the VM/container configuration is
-immutable.
+The image is listed by Batch with `DockerCompatible` and `Generation2VMImage` capabilities, but
+currently has `verificationType: unverified` (not regularly interoperability-tested by the Batch
+team). Check the current supported-image list before deployment.
+
+Only Linux Batch settings are generated. If an existing pool has a different VM image or lacks the
+requested container configuration, SQL Build Manager deletes and recreates it because the
+VM/container configuration is immutable.
 
 ## Identity summary
 

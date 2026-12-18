@@ -126,7 +126,7 @@ namespace SqlBuildManager.Console
             }
 
             var retVal = await MonitorServiceBusRuntimeProgress(cmdLine, stream, utcMonitorStart, unitest, false);
-            ConsolidateRuntimeLogFiles(cmdLine);
+            await ConsolidateRuntimeLogFiles(cmdLine).ConfigureAwait(false);
 
             return retVal;
         }

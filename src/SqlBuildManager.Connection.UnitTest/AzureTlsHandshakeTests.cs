@@ -69,7 +69,9 @@ namespace SqlBuildManager.Connection.UnitTest
                 await File.WriteAllTextAsync(rootFile, ca.ExportCertificatePem());
                 bool local = scenario == "local-plaintext";
                 bool useTls = scenario != "plaintext" && !local;
-                var server = ObserveLoginAsync(listener, platform, useTls, certificate, timeout.Token);
+                var server = platform == "postgres" && local
+                    ? ObservePostgresPlaintextLoginAsync(listener, certificate, timeout.Token)
+                    : ObserveLoginAsync(listener, platform, useTls, certificate, timeout.Token);
                 using DbConnection connection = CreateConnection(platform, local, port,
                     scenario == "untrusted" ? null : rootFile);
                 Exception? failure = null;
@@ -130,8 +132,19 @@ namespace SqlBuildManager.Connection.UnitTest
             }
         }
 
-        private static async Task<bool> ObserveLoginAsync(TcpListener listener, string platform, bool useTls,
+        private static async Task<bool> ObservePostgresPlaintextLoginAsync(TcpListener listener,
             X509Certificate2 certificate, CancellationToken cancellationToken)
+        {
+            if (!await ObserveLoginAsync(listener, "postgres", false, certificate, cancellationToken))
+                return false;
+
+            // Npgsql 11 retries Prefer-mode login errors without another SSLRequest.
+            return await ObserveLoginAsync(listener, "postgres", false, certificate, cancellationToken,
+                expectSslRequest: false);
+        }
+
+        private static async Task<bool> ObserveLoginAsync(TcpListener listener, string platform, bool useTls,
+            X509Certificate2 certificate, CancellationToken cancellationToken, bool expectSslRequest = true)
         {
             using var client = await listener.AcceptTcpClientAsync(cancellationToken);
             await using var network = client.GetStream();
@@ -141,11 +154,14 @@ namespace SqlBuildManager.Connection.UnitTest
             {
                 if (platform == "postgres")
                 {
-                    var sslRequest = new byte[8];
-                    await network.ReadExactlyAsync(sslRequest, cancellationToken);
-                    if (BinaryPrimitives.ReadInt32BigEndian(sslRequest.AsSpan(4)) != 80877103)
-                        throw new InvalidDataException("Expected PostgreSQL SSLRequest.");
-                    await network.WriteAsync(new byte[] { useTls ? (byte)'S' : (byte)'N' }, cancellationToken);
+                    if (expectSslRequest)
+                    {
+                        var sslRequest = new byte[8];
+                        await network.ReadExactlyAsync(sslRequest, cancellationToken);
+                        if (BinaryPrimitives.ReadInt32BigEndian(sslRequest.AsSpan(4)) != 80877103)
+                            throw new InvalidDataException("Expected PostgreSQL SSLRequest.");
+                        await network.WriteAsync(new byte[] { useTls ? (byte)'S' : (byte)'N' }, cancellationToken);
+                    }
                 }
                 else
                 {

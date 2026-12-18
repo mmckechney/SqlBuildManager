@@ -31,17 +31,33 @@ $testState.mysqlCalls = [Collections.Generic.List[object]]::new()
 $testState.settingsCalls = [Collections.Generic.List[object]]::new()
 $testState.mappings = @{}
 $testState.remainingTransientFailures = 0
+$testState.transientFailureCode = 1045
 $testState.permanentFailure = $false
 $testState.settingsFailure = $false
 $testState.sleeps = 0
 $testState.childCalls = [Collections.Generic.List[string]]::new()
+$testState.childFailureAt = 0
+$testState.serverStates = @{}
+$testState.serverStateReadFails = $false
+$testState.identityFailuresRemaining = 0
+$testState.identityLoginFails = $false
+$testState.identityLoginAttempts = 0
 
 function az {
     $global:LASTEXITCODE = 0
     $testState.azureCalls.Add(@($args))
     $command = $args -join ' '
     switch -Regex ($command) {
-        '^login --identity |^account set ' { return }
+        '^login --identity ' {
+            $testState.identityLoginAttempts++
+            if ($testState.identityLoginFails -or $testState.identityFailuresRemaining -gt 0) {
+                $testState.identityFailuresRemaining--
+                $global:LASTEXITCODE = 1
+                Write-Error 'Synthetic managed identity endpoint connection failure.' -ErrorAction Continue
+            }
+            return
+        }
+        '^account set ' { return }
         '^identity show ' {
             $identity = $args[[Array]::IndexOf($args, '--name') + 1]
             return (@{
@@ -53,6 +69,14 @@ function az {
         '^mysql flexible-server ad-admin create ' { return }
         '^mysql flexible-server show ' {
             $server = $args[[Array]::IndexOf($args, '--name') + 1]
+            if ($args -contains 'state') {
+                if ($testState.serverStateReadFails) {
+                    $global:LASTEXITCODE = 1
+                    return
+                }
+                if ($testState.serverStates.ContainsKey($server)) { return $testState.serverStates[$server] }
+                return 'Ready'
+            }
             return (@{ fullyQualifiedDomainName = "$server.mysql.database.azure.com" } | ConvertTo-Json -Compress)
         }
         '^mysql flexible-server db list ' { return @('mysql', 'sbm_mysql_test1', 'sbm_mysql_test2', 'unrelated_database') }
@@ -82,7 +106,7 @@ function pwsh {
     else {
         Assert-True ([string]::IsNullOrEmpty($env:PG_BOOTSTRAP_ACCESS_TOKEN)) 'Other database subprocesses must not inherit the PostgreSQL administrator token.'
     }
-    $global:LASTEXITCODE = 0
+    $global:LASTEXITCODE = if ($testState.childCalls.Count -eq $testState.childFailureAt) { 17 } else { 0 }
 }
 
 function mysql {
@@ -92,7 +116,7 @@ function mysql {
     if ($testState.permanentFailure -or $testState.remainingTransientFailures -gt 0) {
         $testState.remainingTransientFailures--
         $global:LASTEXITCODE = 1
-        return "ERROR 1045: simulated authentication failure $env:MYSQL_PWD"
+        return "ERROR $($testState.transientFailureCode): simulated failure $env:MYSQL_PWD"
     }
     Assert-True ($env:MYSQL_PWD -eq 'synthetic-token') 'Bootstrap must supply the token through MYSQL_PWD.'
     Assert-True (($args -join ' ') -notmatch 'synthetic-token|--password') 'Token leaked into mysql arguments.'
@@ -160,10 +184,31 @@ try {
 
     & (Join-Path $repoRoot 'scripts\Database\set_mysql_entra_admin.ps1') -envName offline -resourceGroupName rg-custom `
         -userObjectId $principalId -userLogin admin@example.invalid
-    Assert-True ($testState.azureCalls.Count -eq 2) 'Both MySQL servers require an Entra administrator.'
-    foreach ($call in $testState.azureCalls) {
+    $adminCalls = @($testState.azureCalls | Where-Object { ($_ -join ' ') -like 'mysql flexible-server ad-admin create *' })
+    Assert-True ($adminCalls.Count -eq 2) 'Both MySQL servers require an Entra administrator.'
+    foreach ($call in $adminCalls) {
         Assert-True ($call -contains 'admin@example.invalid' -and $call -contains 'id-offline-mysql-directory') 'Administrator and server directory identity must be distinct from the bootstrap identity.'
     }
+
+    foreach ($serverState in @('Stopped', 'Starting')) {
+        $testState.serverStates['mysql-offline-b'] = $serverState
+        $pattern = if ($serverState -eq 'Stopped') { 'mysql-offline-b.*Stopped.*az mysql flexible-server start' } else { 'mysql-offline-b.*Starting.*Wait until the server is Ready' }
+        Assert-Throws {
+            & (Join-Path $repoRoot 'scripts\Database\set_mysql_entra_admin.ps1') -envName offline -resourceGroupName rg-custom `
+                -userObjectId $principalId -userLogin admin@example.invalid
+        } $pattern
+        $writes = @($testState.azureCalls | Where-Object { ($_ -join ' ') -like 'mysql flexible-server ad-admin create *' })
+        Assert-True ($writes.Count -eq $adminCalls.Count) 'All servers must be Ready before changing any administrator.'
+    }
+    $testState.serverStates.Clear()
+    $testState.serverStateReadFails = $true
+    Assert-Throws {
+        & (Join-Path $repoRoot 'scripts\Database\set_mysql_entra_admin.ps1') -envName offline -resourceGroupName rg-custom `
+            -userObjectId $principalId -userLogin admin@example.invalid
+    } 'Unable to determine the state'
+    $testState.serverStateReadFails = $false
+    $writes = @($testState.azureCalls | Where-Object { ($_ -join ' ') -like 'mysql flexible-server ad-admin create *' })
+    Assert-True ($writes.Count -eq $adminCalls.Count) 'Failed state lookups must not change administrators.'
 
     $grantScript = Join-Path $repoRoot 'scripts\Database\grant_mysql_identity_permissions.ps1'
     for ($run = 0; $run -lt 2; $run++) {
@@ -188,9 +233,15 @@ try {
     $testState.mappings[$mappingKey] = $previousMapping
 
     $env:MYSQL_PWD = 'synthetic-token'
-    $testState.remainingTransientFailures = 2
-    $null = Invoke-MySqlEntraQuery -Arguments $mariaArguments -Query "SELECT plugin" -Operation 'Retry test'
-    Assert-True ($testState.sleeps -eq 2) 'Transient propagation failures must retry.'
+    foreach ($errorCode in @(1045, 9127, 2005)) {
+        $testState.transientFailureCode = $errorCode
+        $testState.remainingTransientFailures = 2
+        $before = $testState.mysqlCalls.Count
+        $sleepsBefore = $testState.sleeps
+        $null = Invoke-MySqlEntraQuery -Arguments $mariaArguments -Query "SELECT plugin" -Operation 'Retry test'
+        Assert-True ($testState.mysqlCalls.Count - $before -eq 3 -and $testState.sleeps - $sleepsBefore -eq 2) "Transient error $errorCode must retry and recover."
+    }
+    $testState.transientFailureCode = 1045
     $testState.permanentFailure = $true
     $before = $testState.mysqlCalls.Count
     $failureMessage = ''
@@ -200,6 +251,22 @@ try {
     catch { $failureMessage = $_.Exception.Message }
     Assert-True ($testState.mysqlCalls.Count - $before -eq 6) 'Authentication retries must be bounded.'
     Assert-True ($failureMessage -match '<redacted>' -and $failureMessage -notmatch 'synthetic-token') 'Failure details must redact the token.'
+    $testState.transientFailureCode = 2005
+    $before = $testState.mysqlCalls.Count
+    $sleepsBefore = $testState.sleeps
+    $failureMessage = ''
+    try {
+        Invoke-MySqlEntraQuery -Arguments $mariaArguments -Query "SELECT plugin" -Operation 'DNS failure test'
+    }
+    catch { $failureMessage = $_.Exception.Message }
+    Assert-True ($testState.mysqlCalls.Count - $before -eq 6 -and $testState.sleeps - $sleepsBefore -eq 5) 'DNS retries must be bounded.'
+    Assert-True ($failureMessage -match 'private DNS records' -and $failureMessage -notmatch 'Graph permissions|token expiry') 'DNS failures must report networking guidance rather than authentication remediation.'
+    Assert-True ($failureMessage -match '<redacted>' -and $failureMessage -notmatch 'synthetic-token') 'DNS failure details must redact the token.'
+    $testState.transientFailureCode = 1064
+    $before = $testState.mysqlCalls.Count
+    $sleepsBefore = $testState.sleeps
+    Assert-Throws { Invoke-MySqlEntraQuery -Arguments $mariaArguments -Query "SELECT plugin" -Operation 'SQL failure test' } 'ERROR 1064'
+    Assert-True ($testState.mysqlCalls.Count - $before -eq 1 -and $testState.sleeps -eq $sleepsBefore) 'SQL errors must not be retried.'
     $testState.permanentFailure = $false
 
     & (Join-Path $repoRoot 'scripts\create_all_settingsfiles_mi_only.ps1') -envName offline -resourceGroupName rg-custom `
@@ -253,10 +320,37 @@ try {
     $env:MYSQL_BOOTSTRAP_ACCESS_TOKEN = 'synthetic-token'
     $env:PG_BOOTSTRAP_ACCESS_TOKEN = 'synthetic-pg-token'
     $env:PG_ENTRA_ADMIN_LOGIN = 'admin@example.invalid'
+    $testState.identityFailuresRemaining = 2
+    $attemptsBefore = $testState.identityLoginAttempts
+    $sleepsBefore = $testState.sleeps
     & (Join-Path $repoRoot 'infra\postprovision\run-private-postprovision.ps1')
+    Assert-True ($testState.identityLoginAttempts - $attemptsBefore -eq 3 -and $testState.sleeps - $sleepsBefore -eq 2) 'Bootstrap must recover from transient managed identity endpoint failures.'
     Assert-True ($testState.childCalls.Count -eq 3 -and $testState.childCalls[0] -like '*grant_mysql_identity_permissions.ps1') 'MySQL must initialize first while its administrator token is fresh.'
     Assert-True ([string]::IsNullOrEmpty($env:MYSQL_BOOTSTRAP_ACCESS_TOKEN)) 'Parent bootstrap must clear its token.'
     Assert-True ([string]::IsNullOrEmpty($env:PG_BOOTSTRAP_ACCESS_TOKEN)) 'Parent bootstrap must clear its PostgreSQL token.'
+
+    $env:DEPLOY_RELAY_PROXY = 'true'
+    $stages = @('MySQL', 'PostgreSQL', 'SQL Server worker', 'SQL Server Relay')
+    for ($failAt = 1; $failAt -le 4; $failAt++) {
+        $testState.childCalls.Clear()
+        $testState.childFailureAt = $failAt
+        $env:MYSQL_BOOTSTRAP_ACCESS_TOKEN = 'synthetic-token'
+        $env:PG_BOOTSTRAP_ACCESS_TOKEN = 'synthetic-pg-token'
+        Assert-Throws { & (Join-Path $repoRoot 'infra\postprovision\run-private-postprovision.ps1') } "$($stages[$failAt - 1]).*exit code '17'"
+        Assert-True ($testState.childCalls.Count -eq $failAt) 'No database subprocess may run after an initialization failure.'
+        Assert-True ([string]::IsNullOrEmpty($env:MYSQL_BOOTSTRAP_ACCESS_TOKEN) -and [string]::IsNullOrEmpty($env:PG_BOOTSTRAP_ACCESS_TOKEN)) 'Fail-fast paths must clear both administrator tokens.'
+    }
+
+    $testState.identityLoginFails = $true
+    $testState.childCalls.Clear()
+    $attemptsBefore = $testState.identityLoginAttempts
+    $sleepsBefore = $testState.sleeps
+    $env:MYSQL_BOOTSTRAP_ACCESS_TOKEN = 'synthetic-token'
+    $env:PG_BOOTSTRAP_ACCESS_TOKEN = 'synthetic-pg-token'
+    Assert-Throws { & (Join-Path $repoRoot 'infra\postprovision\run-private-postprovision.ps1') } 'Managed identity authentication failed after 6 attempts'
+    Assert-True ($testState.identityLoginAttempts - $attemptsBefore -eq 6 -and $testState.sleeps - $sleepsBefore -eq 5) 'Managed identity login retries must be bounded.'
+    Assert-True ($testState.childCalls.Count -eq 0) 'No database initialization may run without managed identity authentication.'
+    Assert-True ([string]::IsNullOrEmpty($env:MYSQL_BOOTSTRAP_ACCESS_TOKEN) -and [string]::IsNullOrEmpty($env:PG_BOOTSTRAP_ACCESS_TOKEN)) 'Login failures must also clear both administrator tokens.'
 
     Write-Host 'PASS: Azure MySQL identity helpers, repeatable grants, token handling, settings and target generation (offline).' -ForegroundColor Green
 }

@@ -221,11 +221,7 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
             if (reportType == ReportType.CSV)
             {
                 File.WriteAllText(tmpCombined, results.GetColumnsCsvString() + "\r\n");
-                foreach (string partial in dumpFiles)
-                {
-                    File.AppendAllText(tmpCombined, File.ReadAllText(partial));
-                    File.Delete(partial);
-                }
+                AppendCsvDumpFiles(tmpCombined, dumpFiles);
             }
             else
             {
@@ -253,7 +249,23 @@ namespace SqlBuildManager.SqlBuild.AdHocQuery
                 }
             }
             return tmpCombined;
+        }
 
+        internal static void AppendCsvDumpFiles(string destination, IEnumerable<string> files)
+        {
+            using var writer = new StreamWriter(destination, true);
+            char[] buffer = new char[8192];
+            foreach (string file in files)
+            {
+                using (var reader = new StreamReader(file))
+                {
+                    int count;
+                    while ((count = reader.Read(buffer, 0, buffer.Length)) > 0)
+                        writer.Write(buffer, 0, count);
+                }
+                writer.Flush();
+                File.Delete(file);
+            }
         }
 
         #endregion

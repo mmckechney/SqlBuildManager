@@ -406,7 +406,7 @@ namespace SqlBuildManager.Console.Batch
 
                 IEnumerable<CloudTask> addedTasks = batchClient.JobOperations.ListTasks(jobId);
 
-                batchClient.Utilities.CreateTaskStateMonitor().WaitAll(addedTasks, TaskState.Completed, timeout);
+                await batchClient.Utilities.CreateTaskStateMonitor().WhenAll(addedTasks, TaskState.Completed, timeout);
 
                 if (BatchExecutionCompletedEvent != null)
                 {
@@ -501,7 +501,7 @@ namespace SqlBuildManager.Console.Batch
 
 
                 log.LogInformation("Consolidating log files");
-                StorageManager.ConsolidateLogFiles(storageSvcClient, storageContainerName, inputFilePaths);
+                await StorageManager.ConsolidateLogFiles(storageSvcClient, storageContainerName, inputFilePaths).ConfigureAwait(false);
 
                 if (batchType == BatchType.Query)
                 {
@@ -734,7 +734,7 @@ namespace SqlBuildManager.Console.Batch
             {
                 Publisher = "almalinux",
                 Offer = "almalinux-hpc",
-                Sku = "8-hpc-gen1",
+                Sku = "8_10-hpc-gen2",
                 Version = "latest"
             };
             var virtualMachineConfiguration = new BatchVmConfiguration(

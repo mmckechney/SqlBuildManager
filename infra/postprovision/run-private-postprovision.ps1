@@ -30,9 +30,21 @@ if ($mySqlAuthMode -notin @('ManagedIdentity', 'Password')) {
 
 try {
 Write-Host "Authenticating private post-provision container with managed identity..." -ForegroundColor Cyan
-az login --identity --client-id $postProvisionClientId --allow-no-subscriptions --output none
-if ($LASTEXITCODE -ne 0) {
-    throw 'Managed identity authentication failed.'
+$identityAuthenticated = $false
+for ($attempt = 1; $attempt -le 6; $attempt++) {
+    $loginOutput = @(az login --identity --client-id $postProvisionClientId --allow-no-subscriptions --output none 2>&1)
+    if ($LASTEXITCODE -eq 0) {
+        $identityAuthenticated = $true
+        break
+    }
+    if ($attempt -lt 6) {
+        Write-Warning "Managed identity login failed (attempt $attempt of 6); retrying in 10 seconds while the container identity endpoint starts."
+        Start-Sleep -Seconds 10
+    }
+}
+if (-not $identityAuthenticated) {
+    $loginOutput | Out-Host
+    throw 'Managed identity authentication failed after 6 attempts.'
 }
 
 az account set --subscription $subscriptionId
@@ -41,7 +53,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $env:AZD_PROJECT_PATH = '/bootstrap'
-$failed = $false
+if (Test-Path -LiteralPath '/etc/resolv.conf') {
+    Write-Host "Container DNS resolver configuration:" -ForegroundColor Cyan
+    Get-Content -LiteralPath '/etc/resolv.conf' | Out-Host
+}
 
 if ($env:DEPLOY_MYSQL -eq 'true') {
     if ($mySqlAuthMode -eq 'ManagedIdentity') {
@@ -52,7 +67,7 @@ if ($env:DEPLOY_MYSQL -eq 'true') {
                 -envName $envName `
                 -resourceGroupName $resourceGroupName
             if ($LASTEXITCODE -ne 0) {
-                $failed = $true
+                throw "MySQL private initialization failed with exit code '$LASTEXITCODE'; no further database initialization will run."
             }
         }
         finally {
@@ -73,7 +88,7 @@ if ($env:DEPLOY_POSTGRESQL -eq 'true') {
             -envName $envName `
             -resourceGroupName $resourceGroupName
         if ($LASTEXITCODE -ne 0) {
-            $failed = $true
+            throw "PostgreSQL private initialization failed with exit code '$LASTEXITCODE'; no further database initialization will run."
         }
     }
     finally {
@@ -88,7 +103,7 @@ if ($env:DEPLOY_SQLSERVER -eq 'true') {
         -envName $envName `
         -resourceGroupName $resourceGroupName
     if ($LASTEXITCODE -ne 0) {
-        $failed = $true
+        throw "SQL Server worker initialization failed with exit code '$LASTEXITCODE'; Relay initialization will not run."
     }
     if ($env:DEPLOY_RELAY_PROXY -eq 'true') {
         & pwsh -NoLogo -NoProfile -File '/bootstrap/scripts/Database/grant_identity_permissions.ps1' `
@@ -96,13 +111,9 @@ if ($env:DEPLOY_SQLSERVER -eq 'true') {
             -resourceGroupName $resourceGroupName `
             -identityPurpose Relay
         if ($LASTEXITCODE -ne 0) {
-            $failed = $true
+            throw "SQL Server Relay initialization failed with exit code '$LASTEXITCODE'."
         }
     }
-}
-
-if ($failed) {
-    throw 'One or more private post-provision initialization steps failed.'
 }
 
 Write-Host "Private post-provision initialization completed." -ForegroundColor Green

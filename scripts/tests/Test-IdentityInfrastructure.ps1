@@ -174,10 +174,23 @@ try {
     }
     function azd {
         $global:LASTEXITCODE = 0
+        if ($args[0] -eq 'env' -and $args[1] -eq 'get-values' -and $args[-1] -eq 'r3test') {
+            foreach ($entry in $global:IdentityBootstrapValues.GetEnumerator()) { "$($entry.Key)=`"$($entry.Value)`"" }
+            return
+        }
+        if ($args[0] -eq 'env' -and $args[1] -eq 'set' -and $args[2] -eq 'POSTPROVISION_IMAGE_BUILD_COMMIT' -and $args[-1] -eq 'r3test') {
+            $global:IdentityBootstrapValues[$args[2]] = $args[3]
+            return
+        }
         if ($args[0] -ne 'env' -or $args[1] -ne 'get-value' -or -not $global:IdentityBootstrapValues.ContainsKey($args[2])) {
             throw 'Unexpected azd command in offline bootstrap test.'
         }
         return $global:IdentityBootstrapValues[$args[2]]
+    }
+    function git {
+        Assert-IdentityContract (($args -join ' ') -eq "-C $repoRoot rev-parse --verify HEAD") 'Bootstrap image caching must use HEAD without checking worktree cleanliness.'
+        $global:LASTEXITCODE = 0
+        return ('a' * 40)
     }
     function az {
         $global:LASTEXITCODE = 0

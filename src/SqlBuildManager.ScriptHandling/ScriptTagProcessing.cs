@@ -42,9 +42,9 @@ namespace SqlBuildManager.ScriptHandling
         {
             foreach (string regexFormat in regexFormats)
             {
-                Regex tmpReg = new Regex(regexFormat, RegexOptions.IgnoreCase);
-                if (tmpReg.Match(scriptFileName).Success)
-                    return CleanTag(tmpReg.Match(scriptFileName).Value);
+                Match match = Regex.Match(scriptFileName, regexFormat, RegexOptions.IgnoreCase);
+                if (match.Success)
+                    return CleanTag(match.Value);
             }
             return string.Empty;
         }
@@ -72,8 +72,7 @@ namespace SqlBuildManager.ScriptHandling
             Match tmpLastMatch = null!;
             foreach (string reg in regexFormats)
             {
-                Regex tmpRegex = new Regex(reg, RegexOptions.IgnoreCase);
-                MatchCollection tmpFileContents = tmpRegex.Matches(scriptContents);
+                MatchCollection tmpFileContents = Regex.Matches(scriptContents, reg, RegexOptions.IgnoreCase);
                 foreach (Match contentMatch in tmpFileContents)
                 {
                     if (ScriptHandlingHelper.IsInLargeCommentHeader(scriptContents, contentMatch.Index))

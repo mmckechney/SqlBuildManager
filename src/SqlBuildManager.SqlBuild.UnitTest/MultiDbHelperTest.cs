@@ -45,6 +45,23 @@ namespace SqlBuildManager.SqlBuild.UnitTest
         //{
         //}
         //
+        [TestMethod]
+        public void ImportMultiDbTextConfig_StreamedFilePreservesErrorLocation()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                string[] lines = { "SERVER:default,target", "", "invalid" };
+                File.WriteAllLines(path, lines);
+                var fromArray = Assert.ThrowsExactly<MultiDbConfigurationException>(() => MultiDbHelper.ImportMultiDbTextConfig(lines));
+                var fromFile = Assert.ThrowsExactly<MultiDbConfigurationException>(() => MultiDbHelper.ImportMultiDbTextConfig(path));
+                Assert.AreEqual(fromArray.Message, fromFile.Message);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
         #endregion
 
         #region .: ImportMultiDbTextConfig(string[] fileContents) Tests :.

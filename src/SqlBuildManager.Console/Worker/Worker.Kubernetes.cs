@@ -142,7 +142,7 @@ namespace SqlBuildManager.Console
             log.LogInformation("Cleaning up Kubernetes resources...");
             KubernetesManager.CleanUpKubernetesResource(secretsExist, k8Jobname);
 
-            ConsolidateRuntimeLogFiles(cmdLine);
+            await ConsolidateRuntimeLogFiles(cmdLine).ConfigureAwait(false);
             return retVal;
         }
         internal static async Task<int> KubernetesSaveYamlFiles(CommandLineArgs cmdLine, DirectoryInfo path, string prefix, FileInfo packagename, FileInfo platinumdacpac, bool force)
@@ -246,7 +246,7 @@ namespace SqlBuildManager.Console
             var retVal = await MonitorServiceBusRuntimeProgress(cmdLine, stream, DateTime.UtcNow.AddMinutes(-15), unittest);
             if (consolidateLogs)
             {
-                ConsolidateRuntimeLogFiles(cmdLine);
+                await ConsolidateRuntimeLogFiles(cmdLine).ConfigureAwait(false);
             }
             return retVal;
 

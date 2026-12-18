@@ -8,13 +8,11 @@ trigger:
 - vNext
 
 pool:
+  # Keep the hosted image's Docker client and daemon versions paired.
   vmImage: 'ubuntu-latest'
 
 steps:
 
-- task: DockerInstaller@0
-  inputs:
-    dockerVersion: '17.09.0-ce'
 - task: NuGetToolInstaller@1
   inputs:
     checkLatest: true

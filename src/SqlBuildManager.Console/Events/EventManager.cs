@@ -47,8 +47,8 @@ namespace SqlBuildManager.Console.Events
         private readonly object eventStateLock = new();
         private bool customConsumerGroupCreated = false;
         private bool consumerGroupInitialized = false;
-        private List<string> committedDbs = new();
-        private List<string> errorDbs = new();
+        private HashSet<string> committedDbs = new();
+        private HashSet<string> errorDbs = new();
  
         
 
@@ -290,17 +290,17 @@ namespace SqlBuildManager.Console.Events
                         var json = JsonSerializer.Serialize(msg);
                         if (log.IsEnabled(LogLevel.Debug))
                         {
-                            log.LogDebug($"{json}");
+                            log.LogDebug("{EventJson}", json);
                         }
                         else
                         {
                             if (msg.Level.ToLower() == "error" ||  msg.Properties.LogMsg.LogType == LogType.ScriptError)
                             {
-                                log.LogError($"{json}");
+                                log.LogError("{EventJson}", json);
                             }
                             else
                             {
-                                log.LogInformation($"{json}");
+                                log.LogInformation("{EventJson}", json);
                             }
                         }
                     }
@@ -309,38 +309,39 @@ namespace SqlBuildManager.Console.Events
                         switch (msg.Properties.LogMsg.LogType)
                         {
                             case LogType.Commit:
-                                if (StreamEvents) log.LogInformation($"{msg.Properties.LogMsg.LogType.ToString().PadRight(10)}{msg.Properties.LogMsg.Message.PadRight(31)}{msg.Properties.LogMsg.ServerName.ToString().PadRight(20)}\t{msg.Properties.LogMsg.DatabaseName}");
+                                if (StreamEvents && log.IsEnabled(LogLevel.Information))
+                                    log.LogInformation("{LogType,-10}{Message,-31}{Server,-20}\t{Database}", msg.Properties.LogMsg.LogType.ToString(), msg.Properties.LogMsg.Message, msg.Properties.LogMsg.ServerName.ToString(), msg.Properties.LogMsg.DatabaseName);
                                 dbName = $"{msg.Properties.LogMsg.ServerName.ToLower().Trim()}:{msg.Properties.LogMsg.DatabaseName.ToLower().Trim()}";
                                 lock (eventStateLock)
                                 {
-                                    if (!committedDbs.Contains(dbName))
+                                    if (committedDbs.Add(dbName))
                                     {
-                                        committedDbs.Add(dbName);
                                         IncrementDatabaseCommitMessages();
                                     }
                                 }
                                 break;
                             case LogType.Error:
-                                if (StreamEvents) log.LogError($"{msg.Properties.LogMsg.LogType.ToString().PadRight(10)}{msg.Properties.LogMsg.Message.PadRight(31)}{msg.Properties.LogMsg.ServerName.ToString().PadRight(20)}\t{msg.Properties.LogMsg.DatabaseName}");
+                                if (StreamEvents && log.IsEnabled(LogLevel.Error))
+                                    log.LogError("{LogType,-10}{Message,-31}{Server,-20}\t{Database}", msg.Properties.LogMsg.LogType.ToString(), msg.Properties.LogMsg.Message, msg.Properties.LogMsg.ServerName.ToString(), msg.Properties.LogMsg.DatabaseName);
                                 dbName = $"{msg.Properties.LogMsg.ServerName.ToLower().Trim()}:{msg.Properties.LogMsg.DatabaseName.ToLower().Trim()}";
                                 lock (eventStateLock)
                                 {
-                                    if (!errorDbs.Contains(dbName))
+                                    if (errorDbs.Add(dbName))
                                     {
-                                        errorDbs.Add(dbName);
                                         IncrementDatabaseErrorsMessages();
                                     }
                                 }
                                 break;
                             case LogType.WorkerCompleted:
-                                if (StreamEvents) log.LogInformation($"{msg.Properties.LogMsg.LogType.ToString().PadRight(25)}{msg.Properties.LogMsg.Message.PadRight(31)}");
+                                if (StreamEvents && log.IsEnabled(LogLevel.Information))
+                                    log.LogInformation("{LogType,-25}{Message,-31}", msg.Properties.LogMsg.LogType.ToString(), msg.Properties.LogMsg.Message);
                                 IncrementWorkerCompletedMessages();
                                 break;
                             case LogType.ScriptLog:
                             case LogType.ScriptError:
                             default:
-                                var json = JsonSerializer.Serialize(msg);
-                                if (StreamEvents) log.LogDebug($"{json}");
+                                if (StreamEvents && log.IsEnabled(LogLevel.Debug))
+                                    log.LogDebug("{EventJson}", JsonSerializer.Serialize(msg));
                                 break;
                         }
                     }
@@ -670,6 +671,11 @@ namespace SqlBuildManager.Console.Events
 
         public void Dispose()
         {
+            // NOTE: Dispose() implements IDisposable, which is inherently synchronous by
+            // contract; this class does not implement IAsyncDisposable. The blocking
+            // .GetAwaiter().GetResult() calls below are therefore an architectural constraint
+            // of the disposal pattern rather than an oversight. Impact is minimal since Dispose()
+            // is invoked once per job execution, not per-database or in a hot loop.
             var hadEventClient = _eventClient != null || _eventConsumerClient != null || customConsumerGroupCreated;
             if (skippedEvents > 0)
             {

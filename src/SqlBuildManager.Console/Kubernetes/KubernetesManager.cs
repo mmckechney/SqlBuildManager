@@ -121,7 +121,9 @@ namespace SqlBuildManager.Console.Kubernetes
                   break;
                case PodStatus.Creating:
                case PodStatus.Unknown:
-                  continue;
+                  // Fall through to the sleep below instead of looping immediately;
+                  // otherwise this becomes a tight busy-loop hammering kubectl.
+                  break;
                case PodStatus.Error:
                   return false;
                case PodStatus.Completed:
@@ -155,7 +157,9 @@ namespace SqlBuildManager.Console.Kubernetes
                case PodStatus.Unknown:
                case PodStatus.Creating:
                   errorCounter = 0;
-                  continue;
+                  // Fall through to the sleep below instead of looping immediately;
+                  // otherwise this becomes a tight busy-loop hammering kubectl.
+                  break;
                case PodStatus.Error:
                   if (errorCounter > 3)
                   {

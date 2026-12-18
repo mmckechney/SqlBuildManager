@@ -22,6 +22,7 @@ param
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'image_build_helpers.ps1')
 
 function Get-AzdValue {
     param([Parameter(Mandatory=$true)][string] $Name)
@@ -78,35 +79,33 @@ $mySqlBootstrapToken = $null
 $pgBootstrapToken = $null
 $databaseBootstrapToken = $null
 $secureEnvironmentValues = @()
+$operationError = $null
 
 try {
-    New-Item -Path (Join-Path $tempBuildContext 'scripts/Database') -ItemType Directory -Force | Out-Null
-    Copy-Item (Join-Path $repoRoot 'infra/postprovision/Dockerfile') (Join-Path $tempBuildContext 'Dockerfile')
-    Copy-Item (Join-Path $repoRoot 'infra/postprovision/run-private-postprovision.ps1') (Join-Path $tempBuildContext 'run-private-postprovision.ps1')
-    New-Item -Path (Join-Path $tempBuildContext 'infra') -ItemType Directory -Force | Out-Null
-    Copy-Item (Join-Path $repoRoot 'infra/resourcetypes.json') (Join-Path $tempBuildContext 'infra/resourcetypes.json')
-    Copy-Item (Join-Path $repoRoot 'scripts/prefix_resource_names.ps1') (Join-Path $tempBuildContext 'scripts/prefix_resource_names.ps1')
-    Copy-Item (Join-Path $repoRoot 'scripts/Database/grant_identity_permissions.ps1') (Join-Path $tempBuildContext 'scripts/Database/grant_identity_permissions.ps1')
-    Copy-Item (Join-Path $repoRoot 'scripts/Database/grant_pg_identity_permissions.ps1') (Join-Path $tempBuildContext 'scripts/Database/grant_pg_identity_permissions.ps1')
-    Copy-Item (Join-Path $repoRoot 'scripts/Database/grant_mysql_identity_permissions.ps1') (Join-Path $tempBuildContext 'scripts/Database/grant_mysql_identity_permissions.ps1')
-    Copy-Item (Join-Path $repoRoot 'scripts/Database/mysql_entra_helpers.ps1') (Join-Path $tempBuildContext 'scripts/Database/mysql_entra_helpers.ps1')
+    Invoke-AzdCachedImageBuild -envName $envName -repoRoot $repoRoot -image $image `
+        -commitVariable 'POSTPROVISION_IMAGE_BUILD_COMMIT' -build {
+        New-Item -Path (Join-Path $tempBuildContext 'scripts/Database') -ItemType Directory -Force | Out-Null
+        Copy-Item (Join-Path $repoRoot 'infra/postprovision/Dockerfile') (Join-Path $tempBuildContext 'Dockerfile')
+        Copy-Item (Join-Path $repoRoot 'infra/postprovision/run-private-postprovision.ps1') (Join-Path $tempBuildContext 'run-private-postprovision.ps1')
+        New-Item -Path (Join-Path $tempBuildContext 'infra') -ItemType Directory -Force | Out-Null
+        Copy-Item (Join-Path $repoRoot 'infra/resourcetypes.json') (Join-Path $tempBuildContext 'infra/resourcetypes.json')
+        Copy-Item (Join-Path $repoRoot 'scripts/prefix_resource_names.ps1') (Join-Path $tempBuildContext 'scripts/prefix_resource_names.ps1')
+        Copy-Item (Join-Path $repoRoot 'scripts/Database/grant_identity_permissions.ps1') (Join-Path $tempBuildContext 'scripts/Database/grant_identity_permissions.ps1')
+        Copy-Item (Join-Path $repoRoot 'scripts/Database/grant_pg_identity_permissions.ps1') (Join-Path $tempBuildContext 'scripts/Database/grant_pg_identity_permissions.ps1')
+        Copy-Item (Join-Path $repoRoot 'scripts/Database/grant_mysql_identity_permissions.ps1') (Join-Path $tempBuildContext 'scripts/Database/grant_mysql_identity_permissions.ps1')
+        Copy-Item (Join-Path $repoRoot 'scripts/Database/mysql_entra_helpers.ps1') (Join-Path $tempBuildContext 'scripts/Database/mysql_entra_helpers.ps1')
 
-    Write-Host "Building private post-provision image remotely in ACR..." -ForegroundColor Cyan
-    Push-Location $tempBuildContext
-    try {
+        Write-Host "Building private post-provision image remotely in ACR..." -ForegroundColor Cyan
         Invoke-Az -Arguments @(
             'acr', 'build',
             '--registry', $containerRegistryName,
             '--resource-group', $resourceGroupName,
             '--image', $imageName,
-            '--file', 'Dockerfile',
+            '--file', (Join-Path $tempBuildContext 'Dockerfile'),
             '--no-logs',
             '--output', 'none',
-            '.'
+            $tempBuildContext
         ) -FailureMessage 'The ACR build for the private post-provision image failed.'
-    }
-    finally {
-        Pop-Location
     }
 
     if ($deploySqlServer) {
@@ -240,23 +239,31 @@ try {
         throw "Timed out waiting for private post-provision container '$containerName' to start."
     }
 
-    if ($containerState -eq 'Running') {
-        Write-Host "Streaming private initialization container output..." -ForegroundColor Cyan
-        az container attach --resource-group $resourceGroupName --name $containerName
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning "Live container log attachment ended unexpectedly; retrieving the available logs."
-            az container logs --resource-group $resourceGroupName --name $containerName
-        }
-    }
-    else {
-        az container logs --resource-group $resourceGroupName --name $containerName
-    }
-
+    Write-Host "Monitoring private initialization container output..." -ForegroundColor Cyan
+    $previousLogs = ''
     $completionDeadline = [DateTime]::UtcNow.AddMinutes(30)
-    while ($containerState -ne 'Terminated' -and [DateTime]::UtcNow -lt $completionDeadline) {
+    do {
+        $logLines = @(az container logs --resource-group $resourceGroupName --name $containerName)
+        if ($LASTEXITCODE -ne 0) {
+            throw "Unable to retrieve logs from private post-provision container '$containerName'."
+        }
+        $logs = $logLines -join "`n"
+        if ($logs.StartsWith($previousLogs, [StringComparison]::Ordinal)) {
+            Write-Host -NoNewline $logs.Substring($previousLogs.Length)
+        }
+        elseif ($logs.Length -gt 0) {
+            Write-Warning "The container log buffer changed; showing the available output."
+            Write-Host -NoNewline $logs
+        }
+        if ($logs.Length -gt 0) { $previousLogs = $logs }
+        if ($containerState -eq 'Terminated') { break }
         Start-Sleep -Seconds 5
         $containerState = az container show --resource-group $resourceGroupName --name $containerName --query 'containers[0].instanceView.currentState.state' -o tsv
-    }
+        if ($LASTEXITCODE -ne 0) {
+            throw "Unable to read the state of private post-provision container '$containerName'."
+        }
+    } while ([DateTime]::UtcNow -lt $completionDeadline)
+    Write-Host ''
     if ($containerState -ne 'Terminated') {
         throw "Timed out waiting for private post-provision container '$containerName' to complete."
     }
@@ -265,6 +272,10 @@ try {
     if ($LASTEXITCODE -ne 0 -or $exitCode -ne '0') {
         throw "Private post-provision container failed with exit code '$exitCode'."
     }
+}
+catch {
+    $operationError = $_
+    throw
 }
 finally {
     $mySqlBootstrapToken = $null
@@ -305,9 +316,20 @@ finally {
         }
     }
     if (Test-Path $tempBuildContext) {
-        Remove-Item -Path $tempBuildContext -Recurse -Force
+        try {
+            Remove-Item -LiteralPath $tempBuildContext -Recurse -Force
+        }
+        catch {
+            $cleanupErrors.Add("Unable to delete bootstrap build context '$tempBuildContext': $($_.Exception.Message)")
+        }
     }
     if ($cleanupErrors.Count -gt 0) {
-        throw "Bootstrap cleanup failed: $($cleanupErrors -join ' ')"
+        $cleanupMessage = "Bootstrap cleanup failed: $($cleanupErrors -join ' ')"
+        if ($null -ne $operationError) {
+            Write-Warning $cleanupMessage
+        }
+        else {
+            throw $cleanupMessage
+        }
     }
 }

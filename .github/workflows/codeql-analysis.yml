@@ -21,8 +21,8 @@ on:
     - cron: '37 9 * * 2'
 
 env:
-  DOTNET_VERSION: 'net10.0'
-  DOTNET_FRAMEWORK_VERSION: '10.x'  
+  DOTNET_VERSION: 'net11.0'
+  DOTNET_FRAMEWORK_VERSION: '11.x'  
 
 permissions:
   contents: read

@@ -5,6 +5,10 @@ namespace SqlBuildManager.ScriptHandling
 {
     public class ScriptWrapping
     {
+        private static readonly Regex ColumnRegex = new Regex(@"^[[A-Za-z0-9_]{1,}]", RegexOptions.Compiled);
+        private static readonly Regex ObjectNameRegex = new Regex(@"[A-Za-z0-9_\[\]]{1,}", RegexOptions.Compiled);
+        private static readonly Regex FindTableRegex = new Regex(@"\bTABLE\b [A-Za-z0-9\[\]\._]{1,}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex TableRegex = new Regex(@"\bTABLE\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         /// <summary>
         /// Modifies the raw text and attempts to convert it to 1 or more
         /// "ALTER TABLE... ALTER COLUMN" statements
@@ -38,16 +42,6 @@ namespace SqlBuildManager.ScriptHandling
             string columnName = string.Empty;
             string[] lines = rawScript.Trim().Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
 
-            //Create table line regex
-            //Regex table = new Regex(@"\bCREATE\b \bTABLE\b [A-Za-z0-9\[\]\. _]{1,}", RegexOptions.IgnoreCase);
-            //Create table replacement
-            Regex createReplace = new Regex(@"\bCREATE\b \bTABLE\b", RegexOptions.IgnoreCase);
-            //Column Match
-            Regex column = new Regex(@"^[[A-Za-z0-9_]{1,}]");
-            //objectName value match 
-            Regex objectName = new Regex(@"[A-Za-z0-9_\[\]]{1,}");
-
-
             System.Text.StringBuilder sb = new System.Text.StringBuilder();
             string alter = "ALTER TABLE [" + schema + "].[" + tableName + "] ALTER COLUMN ";
             string addCol = "ALTER TABLE [" + schema + "].[" + tableName + "] ADD ";
@@ -56,9 +50,9 @@ namespace SqlBuildManager.ScriptHandling
                 if (lines[i].Trim().StartsWith("CREATE TABLE"))
                     continue;
 
-                if (column.Match(lines[i].Trim(), 0) != null)
+                if (ColumnRegex.Match(lines[i].Trim(), 0) != null)
                 {
-                    columnName = (objectName.Match(lines[i]) != null) ? objectName.Match(lines[i]).Value.Replace("[", "").Replace("]", "") : "";
+                    columnName = (ObjectNameRegex.Match(lines[i]) != null) ? ObjectNameRegex.Match(lines[i]).Value.Replace("[", "").Replace("]", "") : "";
                     if (columnName.Length > 0 && columnName.ToUpper() != "GO" && columnName.ToUpper() != "PRIMARY")
                     {
                         columnList.Add(columnName);
@@ -162,12 +156,11 @@ namespace SqlBuildManager.ScriptHandling
         public static void ExtractTableNameFromScript(string rawScript, out string schema, out string tableName)
         {
             schema = "dbo";
-            Regex regFindTable = new Regex(@"\bTABLE\b [A-Za-z0-9\[\]\._]{1,}", RegexOptions.IgnoreCase);
-            Regex regTable = new Regex(@"\bTABLE\b", RegexOptions.IgnoreCase);
-            if (regFindTable.Match(rawScript).Success)
+            Match tableMatch = FindTableRegex.Match(rawScript);
+            if (tableMatch.Success)
             {
-                string tmp = regFindTable.Match(rawScript).Value;
-                tmp = regTable.Replace(tmp, "");
+                string tmp = tableMatch.Value;
+                tmp = TableRegex.Replace(tmp, "");
                 tmp = tmp.Trim().Replace("[", "").Replace("]", "");
                 if (tmp.IndexOf(".") > -1)
                 {

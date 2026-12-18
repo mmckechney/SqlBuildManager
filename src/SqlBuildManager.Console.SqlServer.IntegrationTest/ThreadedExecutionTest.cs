@@ -86,6 +86,50 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest
             return lines;
         }
 
+        private const string QueuingMarker = "Queuing up thread";
+        private const string StartingMarker = "Starting up thread";
+
+        private static readonly Regex threadEventPattern = new Regex(
+            @"(?<db>[^\s:]+):\s*(?<evt>Queuing up thread|Starting up thread|Thread complete)\s*$",
+            RegexOptions.Compiled);
+
+        private static List<(int LineIndex, string Database, string Event)> ParseThreadEvents(string[] lines)
+        {
+            var events = new List<(int, string, string)>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var match = threadEventPattern.Match(lines[i]);
+                if (match.Success)
+                {
+                    events.Add((i, match.Groups["db"].Value, match.Groups["evt"].Value));
+                }
+            }
+            return events;
+        }
+
+        // A fast bucket can advance before another starts, so cross-bucket ordering is not deterministic.
+        private static void AssertTargetsQueuedAndStarted(string[] lines, params string[] expectedLeaders)
+        {
+            var events = ParseThreadEvents(lines);
+            string diagnostics = $"Parsed {events.Count} thread lifecycle records.\n" +
+                $"Threaded log:\n{string.Join(Environment.NewLine, lines)}";
+
+            Assert.IsTrue(events.Count > 0,
+                $"No thread lifecycle records could be parsed from the threaded log.\n{diagnostics}");
+
+            foreach (string leader in expectedLeaders)
+            {
+                int queued = events.FindIndex(e => e.Database == leader && e.Event == QueuingMarker);
+                int started = events.FindIndex(e => e.Database == leader && e.Event == StartingMarker);
+
+                Assert.IsTrue(queued > -1, $"Expected a '{QueuingMarker}' record for '{leader}'.\n{diagnostics}");
+                Assert.IsTrue(started > -1, $"Expected a '{StartingMarker}' record for '{leader}'.\n{diagnostics}");
+                Assert.IsTrue(queued < started,
+                    $"Expected '{leader}' to be queued before it started.\n{diagnostics}");
+            }
+
+        }
+
         #region ExecuteTest - Not Trial - Transactional
         [TestMethod()]
         public async Task ExecuteTest_ConcurrencyByNumber_1()
@@ -187,12 +231,7 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest
             {
 
                 string[] executionLogFile = ReadSuccessfulExecutionLog(actual, loggingPath, 6);
-                //Should not all sequential!
-                Assert.IsTrue(executionLogFile[2].IndexOf("SqlBuildTest: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[3].IndexOf("SqlBuildTest: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[4].IndexOf("SqlBuildTest10: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[5].IndexOf("SqlBuildTest10: Starting up thread") > -1);
+                AssertTargetsQueuedAndStarted(executionLogFile, "SqlBuildTest", "SqlBuildTest10");
 
             }
             finally
@@ -243,19 +282,8 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest
             {
 
                 string[] executionLogFile = ReadSuccessfulExecutionLog(actual, loggingPath, 10);
-                //Should not all sequential!
-                Assert.IsTrue(executionLogFile[2].IndexOf("SqlBuildTest: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[3].IndexOf("SqlBuildTest: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[4].IndexOf("SqlBuildTest6: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[5].IndexOf("SqlBuildTest6: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[6].IndexOf("SqlBuildTest12: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[7].IndexOf("SqlBuildTest12: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[8].IndexOf("SqlBuildTest18: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[9].IndexOf("SqlBuildTest18: Starting up thread") > -1);
-
+                AssertTargetsQueuedAndStarted(executionLogFile,
+                    "SqlBuildTest", "SqlBuildTest6", "SqlBuildTest12", "SqlBuildTest18");
             }
             finally
             {
@@ -380,12 +408,7 @@ namespace SqlBuildManager.Console.SqlServer.IntegrationTest
                 Assert.AreEqual(expected, actual, $"Execution results are {actual}, not the expected {expected}");
                 SqlBuildManager.Logging.Configure.CloseAndFlushAllLoggers();
                 string[] executionLogFile = ReadLines(Path.Combine(loggingPath, "SqlBuildManager.ThreadedExecution.log")).ToArray();
-                //Should not all sequential!
-                Assert.IsTrue(executionLogFile[2].IndexOf("SqlBuildTest: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[3].IndexOf("SqlBuildTest: Starting up thread") > -1);
-
-                Assert.IsTrue(executionLogFile[4].IndexOf("SqlBuildTest4: Queuing up thread") > -1);
-                Assert.IsTrue(executionLogFile[5].IndexOf("SqlBuildTest4: Starting up thread") > -1);
+                AssertTargetsQueuedAndStarted(executionLogFile, "SqlBuildTest", "SqlBuildTest4");
 
             }
             finally

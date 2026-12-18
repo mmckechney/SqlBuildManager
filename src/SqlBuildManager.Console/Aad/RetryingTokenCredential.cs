@@ -35,6 +35,11 @@ namespace SqlBuildManager.Console.Aad
 
         private int MaxRetryAttempts { get; }
 
+        // NOTE: This overrides Azure.Core.TokenCredential.GetToken(...), whose signature is
+        // mandated as synchronous by the Azure SDK's abstract base class contract. It cannot be
+        // made async without breaking that contract. The async twin GetTokenAsync(...) below is
+        // used by all async call paths; this sync overload only exists/blocks for SDK components
+        // that require a synchronous TokenCredential (e.g. some legacy client constructors).
         public override AccessToken GetToken(
             TokenRequestContext requestContext,
             CancellationToken cancellationToken)
@@ -103,6 +108,10 @@ namespace SqlBuildManager.Console.Aad
                 MaxRetryAttempts + 1);
         }
 
+        // NOTE: Called only from the synchronous GetToken(...) override above, which is itself
+        // constrained to be synchronous by the Azure SDK contract. Blocking here (via
+        // GetAwaiter().GetResult()) is unavoidable in that sync code path; the async path
+        // (GetTokenAsync) uses a proper `await Task.Delay(...)` instead.
         private void WaitBeforeRetry(CancellationToken cancellationToken) =>
             Task.Delay(retryDelay, cancellationToken).GetAwaiter().GetResult();
 

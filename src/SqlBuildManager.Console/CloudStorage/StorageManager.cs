@@ -13,6 +13,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,41 +24,60 @@ namespace SqlBuildManager.Console.CloudStorage
     {
         private static ILogger log = SqlBuildManager.Logging.ApplicationLogging.CreateLogger(System.Reflection.MethodBase.GetCurrentMethod()!.DeclaringType!);
 
-        // PERF-004: Cache initialized BlobContainerClients by "{accountName}|{containerName}".
-        // CreateIfNotExistsAsync is called at most once per key per process lifetime.
-        internal static readonly ConcurrentDictionary<string, Task<BlobContainerClient>> _containerClientCache
-            = new ConcurrentDictionary<string, Task<BlobContainerClient>>(StringComparer.OrdinalIgnoreCase);
-        internal static string ContainerCacheKey(string storageAccountName, string containerName)
-            => $"{storageAccountName}|{containerName}";
+        internal readonly record struct StorageCacheKey(string Endpoint, string Account, string CredentialFingerprint);
+        internal readonly record struct ContainerKey(StorageCacheKey Storage, string Container);
+
+        internal static StorageCacheKey ServiceCacheKey(string storageAccountName, string storageAccountKey)
+        {
+            string fingerprint = string.IsNullOrWhiteSpace(storageAccountKey)
+                ? "aad"
+                : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(storageAccountKey)));
+            return new StorageCacheKey(GetStorageEndpoint(storageAccountName), storageAccountName, fingerprint);
+        }
+
+        internal static ContainerKey ContainerCacheKey(string storageAccountName, string storageAccountKey, string containerName)
+            => new(ServiceCacheKey(storageAccountName, storageAccountKey), containerName);
+
+        internal static readonly ConcurrentDictionary<ContainerKey, Lazy<Task<BlobContainerClient>>> _containerClientCache = new();
+
+        private static void EvictContainerClients(string storageAccountName, string containerName)
+        {
+            string endpoint = GetStorageEndpoint(storageAccountName);
+            foreach (var key in _containerClientCache.Keys)
+            {
+                if (key.Storage.Endpoint == endpoint && key.Storage.Account == storageAccountName && key.Container == containerName)
+                    _containerClientCache.TryRemove(key, out _);
+            }
+        }
 
         /// <summary>
         /// Returns a cached, fully initialized BlobContainerClient.
-        /// CreateIfNotExistsAsync is called exactly once per account/container per process.
+        /// Initialization is shared for concurrent callers with the same endpoint and credentials.
         /// </summary>
         internal static async Task<BlobContainerClient> GetOrCreateBlobContainerClientAsync(
             string storageAccountName, string storageAccountKey, string containerName)
         {
-            var key = ContainerCacheKey(storageAccountName, containerName);
-            var initializationTask = _containerClientCache.GetOrAdd(key, _ =>
-                CreateAndEnsureContainerAsync(storageAccountName, storageAccountKey, containerName));
+            var key = ContainerCacheKey(storageAccountName, storageAccountKey, containerName);
+            var initialization = _containerClientCache.GetOrAdd(key, _ =>
+                new Lazy<Task<BlobContainerClient>>(() =>
+                    CreateAndEnsureContainerAsync(key.Storage.Endpoint, storageAccountName, storageAccountKey, containerName)));
 
             try
             {
-                return await initializationTask;
+                return await initialization.Value;
             }
             catch
             {
-                ((ICollection<KeyValuePair<string, Task<BlobContainerClient>>>)_containerClientCache)
-                    .Remove(new KeyValuePair<string, Task<BlobContainerClient>>(key, initializationTask));
+                ((ICollection<KeyValuePair<ContainerKey, Lazy<Task<BlobContainerClient>>>>)_containerClientCache)
+                    .Remove(new KeyValuePair<ContainerKey, Lazy<Task<BlobContainerClient>>>(key, initialization));
                 throw;
             }
         }
 
         private static async Task<BlobContainerClient> CreateAndEnsureContainerAsync(
-            string storageAccountName, string storageAccountKey, string containerName)
+            string endpoint, string storageAccountName, string storageAccountKey, string containerName)
         {
             BlobContainerClient client;
-            var endpoint = GetStorageEndpoint(storageAccountName);
             if (string.IsNullOrWhiteSpace(storageAccountKey))
             {
                 var url = $"{endpoint}/{containerName}";
@@ -86,23 +106,25 @@ namespace SqlBuildManager.Console.CloudStorage
         // Unique per-process instance ID to prevent blob path collisions when multiple
         // containers in the same ACI group share the same HOSTNAME.
         private static readonly string _instanceSuffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+
+        private static readonly ConcurrentDictionary<StorageCacheKey, BlobServiceClient> _serviceClientCache = new();
+
         internal static BlobServiceClient CreateStorageClient(string storageAccountName, string storageAccountKey)
         {
-            BlobServiceClient serviceClient = null!;
-            var endpoint = GetStorageEndpoint(storageAccountName);
-            if (string.IsNullOrWhiteSpace(storageAccountKey))
+            var cacheKey = ServiceCacheKey(storageAccountName, storageAccountKey);
+            var endpoint = cacheKey.Endpoint;
+            bool useSharedKey = !string.IsNullOrWhiteSpace(storageAccountKey);
+
+            return _serviceClientCache.GetOrAdd(cacheKey, _ =>
             {
-                serviceClient = new BlobServiceClient(new Uri(endpoint), Aad.AadHelper.TokenCredential);
-            }
-            else
-            {
+                if (!useSharedKey)
+                {
+                    return new BlobServiceClient(new Uri(endpoint), Aad.AadHelper.TokenCredential);
+                }
+
                 StorageSharedKeyCredential creds = new StorageSharedKeyCredential(storageAccountName, storageAccountKey);
-                serviceClient = new BlobServiceClient(new Uri(endpoint), creds);
-            }
-
-
-
-            return serviceClient;
+                return new BlobServiceClient(new Uri(endpoint), creds);
+            });
         }
         internal static StorageSharedKeyCredential GetStorageSharedKeyCredential(string storageAccountName, string storageAccountKey)
         {
@@ -123,7 +145,7 @@ namespace SqlBuildManager.Console.CloudStorage
             return $"DefaultEndpointsProtocol=https;AccountName={storageAccountName};AccountKey={storageAccountKey};EndpointSuffix=core.windows.net";
         }
 
-        internal static bool ConsolidateLogFiles(string storageAccountName, string storageAccountKey, string outputContainerName, List<string> workerFiles)
+        internal static async Task<bool> ConsolidateLogFiles(string storageAccountName, string storageAccountKey, string outputContainerName, List<string> workerFiles)
         {
             try
             {
@@ -133,11 +155,11 @@ namespace SqlBuildManager.Console.CloudStorage
             catch (Exception ex) when (CanUseRelayProxy(ex))
             {
                 log.LogWarning($"Direct Blob Storage access failed while consolidating '{outputContainerName}'. Retrying through the Relay proxy.");
-                CreateRelayProxyClient().ConsolidateLogsAsync(outputContainerName).GetAwaiter().GetResult();
+                await CreateRelayProxyClient().ConsolidateLogsAsync(outputContainerName).ConfigureAwait(false);
                 return true;
             }
         }
-        internal static bool ConsolidateLogFiles(BlobServiceClient storageSvcClient, string outputContainerName, List<string> workerFiles)
+        internal static async Task<bool> ConsolidateLogFiles(BlobServiceClient storageSvcClient, string outputContainerName, List<string> workerFiles)
         {
             try
             {
@@ -146,7 +168,7 @@ namespace SqlBuildManager.Console.CloudStorage
             catch (Exception ex) when (CanUseRelayProxy(ex))
             {
                 log.LogWarning($"Direct Blob Storage access failed while consolidating '{outputContainerName}'. Retrying through the Relay proxy.");
-                CreateRelayProxyClient().ConsolidateLogsAsync(outputContainerName).GetAwaiter().GetResult();
+                await CreateRelayProxyClient().ConsolidateLogsAsync(outputContainerName).ConfigureAwait(false);
                 return true;
             }
         }
@@ -365,17 +387,25 @@ namespace SqlBuildManager.Console.CloudStorage
 
             return (jobId, storageContainerName);
         }
-        internal static bool StorageContainerHasExistingFiles(string storageAccountName, string storageAccountKey, string containerName)
+        internal static async Task<bool> StorageContainerHasExistingFiles(string storageAccountName, string storageAccountKey, string containerName)
         {
             try
             {
-                var container = GetBlobContainerClient(storageAccountName, storageAccountKey, containerName);
-                return container.GetBlobs().Any();
+                var container = CreateStorageClient(storageAccountName, storageAccountKey).GetBlobContainerClient(containerName);
+                await foreach (var _ in container.GetBlobsAsync().ConfigureAwait(false))
+                {
+                    return true;
+                }
+                return false;
+            }
+            catch (Azure.RequestFailedException ex) when (ex.Status == 404 && ex.ErrorCode == "ContainerNotFound")
+            {
+                return false;
             }
             catch (Exception ex) when (CanUseRelayProxy(ex))
             {
                 log.LogWarning($"Direct Blob Storage access failed while checking container '{containerName}'. Retrying through the Relay proxy.");
-                return CreateRelayProxyClient().HasBlobsAsync(containerName).GetAwaiter().GetResult();
+                return await CreateRelayProxyClient().HasBlobsAsync(containerName).ConfigureAwait(false);
             }
         }
         internal static async Task<bool> DeleteStorageContainer(string storageAccountName, string storageAccountKey, string containerName)
@@ -383,10 +413,10 @@ namespace SqlBuildManager.Console.CloudStorage
             try
             {
                 // Evict from cache before deletion so the next caller re-creates the container
-                _containerClientCache.TryRemove(ContainerCacheKey(storageAccountName, containerName), out _);
-                var container = GetBlobContainerClient(storageAccountName, storageAccountKey, containerName);
-                var result = await container.DeleteAsync();
-                if (result.Status == 202)
+                EvictContainerClients(storageAccountName, containerName);
+                var container = CreateStorageClient(storageAccountName, storageAccountKey).GetBlobContainerClient(containerName);
+                var result = await container.DeleteIfExistsAsync();
+                if (result.Value)
                 {
                     while (await container.ExistsAsync())
                     {
@@ -401,7 +431,7 @@ namespace SqlBuildManager.Console.CloudStorage
                 {
                     log.LogWarning($"Direct Blob Storage access failed while deleting container '{containerName}'. Retrying through the Relay proxy.");
                     await CreateRelayProxyClient().DeleteContainerAsync(containerName).ConfigureAwait(false);
-                    _containerClientCache.TryRemove(ContainerCacheKey(storageAccountName, containerName), out _);
+                    EvictContainerClients(storageAccountName, containerName);
                     return true;
                 }
                 log.LogError($"Unable to delete container {containerName} in storage account {storageAccountName}: {ex.Message}");
@@ -421,7 +451,7 @@ namespace SqlBuildManager.Console.CloudStorage
                 {
                     log.LogInformation("Existing storage container is still being deleted. waiting...");
                     // Evict stale cache entry so retry creates a fresh container
-                    _containerClientCache.TryRemove(ContainerCacheKey(storageAccountName, containerName), out _);
+                    EvictContainerClients(storageAccountName, containerName);
                     await Task.Delay(ExecutionOptions.StorageDeletionRetryInterval);
                     return await UploadFilesToStorageContainer(storageAccountName, storageAccountKey, containerName, filePaths, true);
                 }

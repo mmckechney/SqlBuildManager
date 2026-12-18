@@ -124,7 +124,6 @@ namespace SqlBuildManager.Console
             log.LogDebug("Entering Batch Execution");
             log.LogInformation("Running Batch Execution...");
             int retVal;
-            Task monitorTask = null!;
 
             //If using queue and subscription doesn't already exist from a `sbm batch enqueue` command, create it and enqueue targets
             var enqueueRes = await CheckAndEnqueueDatabaseTargets(cmdLine);
@@ -145,11 +144,6 @@ namespace SqlBuildManager.Console
             }
 
             (retVal, _) = await batchExe.StartBatch(stream, unittest).ConfigureAwait(false);
-
-            if (monitorTask != null)
-            {
-                monitorTask.Wait(500);
-            }
 
             if (retVal == (int)ExecutionReturn.Successful)
             {

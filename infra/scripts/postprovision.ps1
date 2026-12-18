@@ -7,12 +7,36 @@ function Get-AzdEnvValue {
     param([string]$Name)
     $value = [System.Environment]::GetEnvironmentVariable($Name)
     if ([string]::IsNullOrWhiteSpace($value)) {
-        $value = azd env get-value $Name 2>&1
+        $value = azd env get-value $Name 2>$null
         if ($LASTEXITCODE -ne 0 -or $value -like "ERROR:*") {
             $value = $null
         }
     }
     return $value
+}
+
+function Initialize-AzureKubelogin {
+    $fileName = if ($IsWindows) { 'kubelogin.exe' } else { 'kubelogin' }
+    $candidates = @(
+        (Join-Path (Join-Path $HOME '.azure-kubelogin') $fileName)
+        Get-Command kubelogin -CommandType Application -All -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty Source
+    )
+    $kubeloginPath = $null
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $helpOutput = @(& $candidate convert-kubeconfig --help 2>$null)
+        if ($LASTEXITCODE -eq 0 -and ($helpOutput -match '--login') -and ($helpOutput -match 'azurecli')) {
+            $kubeloginPath = $candidate
+            break
+        }
+    }
+    if (-not $kubeloginPath) {
+        throw "Azure kubelogin was not found. Install it with 'az aks install-cli' and put the Azure kubelogin directory ahead of int128/kubelogin on PATH."
+    }
+    # Azure CLI and kubectl also resolve the bare kubelogin command in child processes.
+    $env:PATH = "$(Split-Path -Parent $kubeloginPath)$([IO.Path]::PathSeparator)$env:PATH"
+    return $kubeloginPath
 }
 
 Write-Host ""
@@ -45,15 +69,20 @@ if ([string]::IsNullOrWhiteSpace($repoRoot)) {
     $repoRoot = Get-Location
 }
 Write-Host "Repo Root: $repoRoot" -ForegroundColor DarkGreen
+. (Join-Path $repoRoot 'scripts\ContainerRegistry\image_build_helpers.ps1')
 . (Join-Path $repoRoot 'scripts\test_config_paths.ps1')
 $outputPath = Get-TestConfigPath -envName $envName -repoRoot $repoRoot -Create
 
-$sbmExe = Join-Path $repoRoot "src\SqlBuildManager.Console\bin\Debug\net10.0\sbm.exe"
+$sbmExe = Join-Path $repoRoot "src\SqlBuildManager.Console\bin\Debug\net11.0\sbm.exe"
 write-Host "SBM Executable: $sbmExe" -ForegroundColor DarkGreen
 
 $sqlServerDeployed = Get-AzdEnvValue "DEPLOY_SQLSERVER"
 $pgDeployed = Get-AzdEnvValue "DEPLOY_POSTGRESQL"
 $mySqlDeployed = Get-AzdEnvValue "DEPLOY_MYSQL"
+$aksDeployed = Get-AzdEnvValue "DEPLOY_AKS"
+if ($aksDeployed -eq "true") {
+    $kubeloginPath = Initialize-AzureKubelogin
+}
 $mySqlAuthMode = Get-AzdEnvValue "MYSQL_AUTH_MODE"
 if ([string]::IsNullOrWhiteSpace($mySqlAuthMode)) {
     $mySqlAuthMode = "ManagedIdentity"
@@ -119,7 +148,6 @@ if ($relayProxyDeployed -eq "true") {
         -repoRoot $repoRoot
 }
 
-$aksDeployed = Get-AzdEnvValue "DEPLOY_AKS"
 if ($aksDeployed -eq "true") {
 
     $aksClusterName = Get-AzdEnvValue "AKS_CLUSTER_NAME"
@@ -130,7 +158,7 @@ if ($aksDeployed -eq "true") {
     Write-Host "Retrieving credentials for: $aksClusterName to be able to run kubectl commands" -ForegroundColor DarkGreen
     az aks get-credentials --name $aksClusterName --resource-group $resourceGroupName --overwrite-existing -o table
     if ($LASTEXITCODE -ne 0) { throw "Unable to retrieve deployer credentials for '$aksClusterName'." }
-    kubelogin convert-kubeconfig -l azurecli
+    & $kubeloginPath convert-kubeconfig -l azurecli
     if ($LASTEXITCODE -ne 0) { throw "Unable to configure deployer Azure CLI authentication for AKS." }
 
     Write-Host "Create 'sqlbuildmanager' Kubernetes namespace" -ForegroundColor DarkGreen
@@ -311,7 +339,10 @@ if ($buildContainers -eq "true" -and $crDeployed -ne "false") {
     $containerScriptPath = Join-Path $repoRoot "scripts\ContainerRegistry\build_runtime_image_fromenv.ps1"
     
     if (Test-Path $containerScriptPath) {
-        & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -path $outputPath -wait $true
+        Invoke-AzdCachedImageBuild -envName $envName -repoRoot $repoRoot -image 'sqlbuildmanager:latest-vNext' `
+            -commitVariable 'RUNTIME_IMAGE_BUILD_COMMIT' -build {
+            & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -path $outputPath -wait $true
+        }
     } else {
         Write-Host "Container build script not found at: $containerScriptPath" -ForegroundColor Yellow
         Write-Host "Run manually: .\scripts\ContainerRegistry\build_runtime_image_fromenv.ps1 -envName $envName" -ForegroundColor Yellow
@@ -334,7 +365,10 @@ if ($buildContainers -eq "true" -and $crDeployed -ne "false") {
     $containerScriptPath = Join-Path $repoRoot "scripts\ContainerRegistry\build_external_test_image.ps1"
     
     if (Test-Path $containerScriptPath) {
-        & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -wait $true
+        Invoke-AzdCachedImageBuild -envName $envName -repoRoot $repoRoot -image 'sqlbuildmanager-tests:test-runner' `
+            -commitVariable 'EXTERNAL_TEST_IMAGE_BUILD_COMMIT' -build {
+            & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -wait $true
+        }
     } else {
         Write-Host "Container build script not found at: $containerScriptPath" -ForegroundColor Yellow
         Write-Host "Run manually: .\scripts\ContainerRegistry\build_external_test_image.ps1 -envName $envName -resourceGroupName $resourceGroupName" -ForegroundColor Yellow
@@ -356,7 +390,10 @@ if ($buildContainers -eq "true" -and $crDeployed -ne "false") {
     $containerScriptPath = Join-Path $repoRoot "scripts\ContainerRegistry\build_dependent_test_image.ps1"
     
     if (Test-Path $containerScriptPath) {
-        & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -wait $true
+        Invoke-AzdCachedImageBuild -envName $envName -repoRoot $repoRoot -image 'sqlbuildmanager-dependent-tests:dependent-test-runner' `
+            -commitVariable 'DEPENDENT_TEST_IMAGE_BUILD_COMMIT' -build {
+            & $containerScriptPath -envName $envName -resourceGroupName $resourceGroupName -wait $true
+        }
     } else {
         Write-Host "Container build script not found at: $containerScriptPath" -ForegroundColor Yellow
         Write-Host "Run manually: .\scripts\ContainerRegistry\build_dependent_test_image.ps1 -envName $envName -resourceGroupName $resourceGroupName" -ForegroundColor Yellow
