@@ -31,8 +31,10 @@ RUN dotnet publish SqlBuildManager.Console/sbm.csproj \
 
 FROM mcr.microsoft.com/dotnet/runtime:11.0-resolute AS final
 # Apply distro security fixes published since the runtime image was built.
+# Remove the inherited Pebble supervisor; this image starts dotnet directly.
 RUN apt-get update && \
     apt-get upgrade -y --no-install-recommends && \
+    rm -f /usr/bin/pebble && \
     rm -rf /var/lib/apt/lists/*
 
 ARG SBM_BUILD_REVISION=unknown

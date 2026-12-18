@@ -30,9 +30,21 @@ if ($mySqlAuthMode -notin @('ManagedIdentity', 'Password')) {
 
 try {
 Write-Host "Authenticating private post-provision container with managed identity..." -ForegroundColor Cyan
-az login --identity --client-id $postProvisionClientId --allow-no-subscriptions --output none
-if ($LASTEXITCODE -ne 0) {
-    throw 'Managed identity authentication failed.'
+$identityAuthenticated = $false
+for ($attempt = 1; $attempt -le 6; $attempt++) {
+    $loginOutput = @(az login --identity --client-id $postProvisionClientId --allow-no-subscriptions --output none 2>&1)
+    if ($LASTEXITCODE -eq 0) {
+        $identityAuthenticated = $true
+        break
+    }
+    if ($attempt -lt 6) {
+        Write-Warning "Managed identity login failed (attempt $attempt of 6); retrying in 10 seconds while the container identity endpoint starts."
+        Start-Sleep -Seconds 10
+    }
+}
+if (-not $identityAuthenticated) {
+    $loginOutput | Out-Host
+    throw 'Managed identity authentication failed after 6 attempts.'
 }
 
 az account set --subscription $subscriptionId

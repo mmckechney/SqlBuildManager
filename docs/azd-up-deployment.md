@@ -265,6 +265,11 @@ MySQL Bicep resources are created with:
 
 When `MYSQL_AUTH_MODE=ManagedIdentity`, postprovision grants the server identity's Graph permissions **first**, then configures the deploying Entra user as MySQL administrator using `scripts/Database/set_mysql_entra_admin.ps1`. Administrator creation is deliberately outside the initial Bicep deployment so it cannot race missing Graph permissions on a fresh environment. Private bootstrap then creates and authorizes the runtime database identity.
 
+Both MySQL servers must be `Ready` before administrator configuration. The script
+checks both servers before making any administrator changes. If a server was
+stopped to save costs, start it with `az mysql flexible-server start --resource-group <resource-group> --name <server>`
+and rerun postprovision; Azure may otherwise return an unhelpful internal-server error.
+
 ### Outputs returned to azd
 
 Bicep exposes resource names, IDs, subnet IDs, identity IDs, and registry endpoints as outputs. azd
@@ -550,6 +555,11 @@ deletion is also checked; cleanup failure is not reported as a successful deploy
 clears each database token after its corresponding initialization and does not pass it to unrelated
 database subprocesses.
 
+The bootstrap container retries managed-identity sign-in up to six times, waiting
+ten seconds between failures, to tolerate its identity endpoint starting after the
+container process. If authentication still fails, no database initialization runs
+and the captured SQL administrators are restored.
+
 ## Remaining local post-provision operations
 
 Operations that only use ARM control-plane APIs or write local files remain on the `azd up` machine.
@@ -565,6 +575,16 @@ When AKS is selected, the hook:
    workload identity.
 
 The service account is applied declaratively and can be updated on later runs.
+
+AKS setup requires [Azure kubelogin](https://github.com/Azure/kubelogin), not the
+unrelated `int128/kubelogin` OIDC plugin. Before initialization, the hook checks the
+Azure CLI installation directory (`$HOME/.azure-kubelogin`) and then applications
+on `PATH` for Azure's `convert-kubeconfig --login azurecli` support. It puts the
+compatible executable's directory first on the hook process's `PATH` so Azure CLI
+credential retrieval and subsequent `kubectl` authentication use the same tool.
+If none is available, install it with `az aks install-cli` and rerun the hook.
+For commands outside the hook, also put the Azure kubelogin directory ahead of
+`int128/kubelogin` in your shell's `PATH`.
 
 ### Private service Relay proxy
 

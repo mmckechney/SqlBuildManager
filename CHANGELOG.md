@@ -17,7 +17,7 @@
 - *UPDATED:* Removed blocking waits from Azure Batch task monitoring, threaded queue initialization, and Relay log consolidation paths.
 - *UPDATED:* Reduced memory use and repeated work through streamed CSV result merging and database configuration reads, hash-based duplicate tracking, reusable regular expressions, and deferred event-log formatting.
 - *UPDATED:* Added regression coverage for query concurrency, fault progress, storage caching, and streamed output; stabilized threaded concurrency and log assertions across SQL Server, PostgreSQL, and MySQL tests.
-### [Version 16.1.5]
+### [Version 16.1.5](https://github.com/mmckechney/SqlBuildManager/releases/tag/v16.1.5)
 - *FIXED:* DACPAC cleanup preserves generated session `SET` options required by indexed views and other schema operations, alongside the original order of database-local migration statements.
 - *FIXED:* Recognized leading, target-guarded database-option and scoped-configuration blocks, including `MAXDOP`, are excluded for separate application outside the schema transaction. Unguarded, late, mixed-scope and non-target configuration is rejected; configuration-only scripts fail instead of reporting the databases in sync.
 - *UPDATED:* Excluded configuration blocks and master-targeted sections now produce Warning-level messages and source-line notices in the cleaned SQL. Removed SQL, sensitive values and comments remain redacted; required provisioning and settings must be applied separately.

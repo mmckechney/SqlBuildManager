@@ -15,6 +15,30 @@ function Get-AzdEnvValue {
     return $value
 }
 
+function Initialize-AzureKubelogin {
+    $fileName = if ($IsWindows) { 'kubelogin.exe' } else { 'kubelogin' }
+    $candidates = @(
+        (Join-Path (Join-Path $HOME '.azure-kubelogin') $fileName)
+        Get-Command kubelogin -CommandType Application -All -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty Source
+    )
+    $kubeloginPath = $null
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $helpOutput = @(& $candidate convert-kubeconfig --help 2>$null)
+        if ($LASTEXITCODE -eq 0 -and ($helpOutput -match '--login') -and ($helpOutput -match 'azurecli')) {
+            $kubeloginPath = $candidate
+            break
+        }
+    }
+    if (-not $kubeloginPath) {
+        throw "Azure kubelogin was not found. Install it with 'az aks install-cli' and put the Azure kubelogin directory ahead of int128/kubelogin on PATH."
+    }
+    # Azure CLI and kubectl also resolve the bare kubelogin command in child processes.
+    $env:PATH = "$(Split-Path -Parent $kubeloginPath)$([IO.Path]::PathSeparator)$env:PATH"
+    return $kubeloginPath
+}
+
 Write-Host ""
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host "Post-Provision: Private Initialization" -ForegroundColor Cyan
@@ -55,6 +79,10 @@ write-Host "SBM Executable: $sbmExe" -ForegroundColor DarkGreen
 $sqlServerDeployed = Get-AzdEnvValue "DEPLOY_SQLSERVER"
 $pgDeployed = Get-AzdEnvValue "DEPLOY_POSTGRESQL"
 $mySqlDeployed = Get-AzdEnvValue "DEPLOY_MYSQL"
+$aksDeployed = Get-AzdEnvValue "DEPLOY_AKS"
+if ($aksDeployed -eq "true") {
+    $kubeloginPath = Initialize-AzureKubelogin
+}
 $mySqlAuthMode = Get-AzdEnvValue "MYSQL_AUTH_MODE"
 if ([string]::IsNullOrWhiteSpace($mySqlAuthMode)) {
     $mySqlAuthMode = "ManagedIdentity"
@@ -120,7 +148,6 @@ if ($relayProxyDeployed -eq "true") {
         -repoRoot $repoRoot
 }
 
-$aksDeployed = Get-AzdEnvValue "DEPLOY_AKS"
 if ($aksDeployed -eq "true") {
 
     $aksClusterName = Get-AzdEnvValue "AKS_CLUSTER_NAME"
@@ -131,7 +158,7 @@ if ($aksDeployed -eq "true") {
     Write-Host "Retrieving credentials for: $aksClusterName to be able to run kubectl commands" -ForegroundColor DarkGreen
     az aks get-credentials --name $aksClusterName --resource-group $resourceGroupName --overwrite-existing -o table
     if ($LASTEXITCODE -ne 0) { throw "Unable to retrieve deployer credentials for '$aksClusterName'." }
-    kubelogin convert-kubeconfig -l azurecli
+    & $kubeloginPath convert-kubeconfig -l azurecli
     if ($LASTEXITCODE -ne 0) { throw "Unable to configure deployer Azure CLI authentication for AKS." }
 
     Write-Host "Create 'sqlbuildmanager' Kubernetes namespace" -ForegroundColor DarkGreen
